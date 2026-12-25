@@ -1,0 +1,562 @@
+// Menus and career screens.
+'use strict';
+(function () {
+  const W = window.WOS;
+  const T = THREE;
+  const C = () => W.Career;
+  const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = t => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const bar = (label, v, cls) => '<div class="bar"><span>' + label + '</span><div class="track"><div class="fill ' + (cls || '') + '" style="width:' + Math.max(0, Math.min(100, v)) + '%"></div></div><b>' + Math.round(v) + '</b></div>';
+  const FLAGS = {
+    US: '<svg viewBox="0 0 38 20"><rect width="38" height="20" fill="#b22234"/>' + [1, 3, 5, 7, 9, 11].map(i => '<rect y="' + (i * 20 / 13) + '" width="38" height="' + (20 / 13) + '" fill="#fff"/>').join('') + '<rect width="15.2" height="10.77" fill="#3c3b6e"/></svg>',
+    IN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><rect width="30" height="6.67" fill="#ff9933"/><rect y="13.33" width="30" height="6.67" fill="#138808"/><circle cx="15" cy="10" r="2.6" fill="none" stroke="#000080" stroke-width="0.6"/></svg>',
+    UK: '<svg viewBox="0 0 60 30"><rect width="60" height="30" fill="#012169"/><path d="M0,0 60,30 M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30 M60,0 0,30" stroke="#c8102e" stroke-width="2"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/></svg>',
+    RU: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#d52b1e"/><rect width="30" height="13.33" fill="#0039a6"/><rect width="30" height="6.67" fill="#fff"/></svg>'
+  };
+  const flag = n => '<span class="flag">' + FLAGS[n.id] + '</span>';
+  const statusBadge = a => a.status === 'retired' ? '<span class="tag ret">retired type</span>' : a.status === 'retiring' ? '<span class="tag">retiring</span>' : a.status === 'arriving' ? '<span class="tag new">entering service</span>' : '';
+  const QUIRK_TXT = { lowFly: 'flew below the floor', bingo: 'landed below bingo fuel', overG: 'over-stressed the airframe', stall: 'stalled', hardLand: 'hard landing', bolter: 'bolters / wave-offs', overspeed: 'exceeded the speed limit', crash: 'crashed' };
+  const ROLE_TXT = { fighter: 'Fighter', strike: 'Strike', attack: 'Ground attack', bomber: 'Bomber', stealth: 'Stealth strike', recon: 'Reconnaissance', tanker: 'Tanker', transport: 'Airlift', awacs: 'Airborne early warning', ew: 'Electronic warfare', maritime: 'Maritime patrol', drone: 'Remotely piloted aircraft', trainer: 'Instructor', interceptor: 'Interceptor' };
+  W.ROLE_TXT = ROLE_TXT;
+
+  class Preview {
+    constructor(host, ac, insignia) {
+      this.canvas = document.createElement('canvas'); this.canvas.className = 'preview'; host.appendChild(this.canvas);
+      this.r = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
+      this.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      this.scene = new T.Scene(); this.scene.environment = W.makeEnv(this.r, false);
+      this.scene.add(new T.HemisphereLight(0xdde8ff, 0x445566, 1.0));
+      const d = new T.DirectionalLight(0xffffff, 1.1); d.position.set(3, 5, 2); this.scene.add(d);
+      this.model = W.buildAircraft(ac, insignia);
+      if (this.model.userData.gear) this.model.userData.gear.visible = true;
+      this.scene.add(this.model);
+      const L = this.model.userData.length || 15;
+      this.cam = new T.PerspectiveCamera(30, 2, 0.5, 2000);
+      this.cam.position.set(L * 1.25, L * 0.45, L * 1.25); this.cam.lookAt(0, 0, 0);
+      this.alive = true; this.t = 0;
+      const loop = () => { if (!this.alive) return; requestAnimationFrame(loop); const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w && (this.canvas.width !== w || this.canvas.height !== h)) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); } this.t += 0.008; this.model.rotation.y = this.t; this.r.render(this.scene, this.cam); };
+      loop();
+    }
+    dispose() { this.alive = false; this.r.dispose(); this.r.forceContextLoss && this.r.forceContextLoss(); }
+  }
+
+
+  // ---------------- gamepad menu navigation ----------------
+  // D-pad / left stick move between buttons, A selects, B goes back, right stick scrolls, LB/RB change sliders and lists.
+  class PadNav {
+    constructor(app) { this.app = app; this.prev = []; this.rep = 0; this.dir = null; this.focus = null; this.loop = this.loop.bind(this); requestAnimationFrame(this.loop); }
+    container() {
+      const pause = document.getElementById('pause');
+      if (!pause.classList.contains('hidden')) return pause;
+      const sc = document.getElementById('screens');
+      if (!sc.classList.contains('hidden')) return sc;
+      return null;
+    }
+    items(root) {
+      return Array.from(root.querySelectorAll('button:not([disabled]), select, input, .pick, .card.check, .card.pylon, [data-brief], [data-m]')).filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; });
+    }
+    setFocus(el) {
+      if (this.focus) this.focus.classList.remove('padfocus');
+      this.focus = el;
+      if (el) { el.classList.add('padfocus'); if (el.focus && el.tagName !== 'INPUT') el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+    move(dx, dy) {
+      const root = this.container(); if (!root) return;
+      const list = this.items(root); if (!list.length) return;
+      if (!this.focus || !root.contains(this.focus) || list.indexOf(this.focus) < 0) { this.setFocus(list.find(e => e.classList.contains('primary')) || list[0]); return; }
+      const f = this.focus;
+      if (f.type === 'range' && dx) { f.value = +f.value + dx * (+f.step || 1) * 2; f.dispatchEvent(new Event('input', { bubbles: true })); return; }
+      const a = f.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+      let best = null, bs = 1e9;
+      list.forEach(e => {
+        if (e === f) return;
+        const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const px = (x - ax) * dx + (y - ay) * dy; if (px <= 2) return;
+        const ortho = Math.abs(dx ? y - ay : x - ax);
+        const sc = px + ortho * 2.5; if (sc < bs) { bs = sc; best = e; }
+      });
+      if (best) this.setFocus(best);
+    }
+    activate() {
+      const f = this.focus; if (!f || !document.body.contains(f)) { this.move(0, 1); return; }
+      if (f.tagName === 'SELECT') { f.selectedIndex = (f.selectedIndex + 1) % f.options.length; f.dispatchEvent(new Event('change', { bubbles: true })); return; }
+      if (f.tagName === 'INPUT' && f.type === 'text') { f.focus(); W.toast('Type with the keyboard, then press Down on the pad'); return; }
+      if (f.tagName === 'INPUT' && f.type === 'range') return;
+      f.click();
+      W.audio.blip(900, 0.05, 0.06);
+      setTimeout(() => { if (!document.body.contains(this.focus)) { this.focus = null; this.move(0, 1); } }, 80);
+    }
+    back() {
+      const root = this.container(); if (!root) return;
+      const b = root.querySelector('#back, #leave, #p-res, #save') || Array.from(root.querySelectorAll('button')).find(x => /^back$/i.test(x.textContent.trim()));
+      if (b) { b.click(); setTimeout(() => { this.focus = null; this.move(0, 1); }, 80); }
+    }
+    loop() {
+      requestAnimationFrame(this.loop);
+      const pads = this.app.input.pads().filter(p => p.mapping === 'standard');
+      const root = this.container();
+      const p = pads[0];
+      if (!p || !root) { this.prev = []; return; }
+      const flight = this.app.flight;
+      const inMenu = !(flight && flight.running && !flight.paused && document.getElementById('pause').classList.contains('hidden'));
+      if (!inMenu) { this.prev = p.buttons.map(b => b.pressed); return; }
+      const btn = i => p.buttons[i] && p.buttons[i].pressed, edge = i => btn(i) && !this.prev[i];
+      const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+      let dx = btn(15) || ax > 0.6 ? 1 : btn(14) || ax < -0.6 ? -1 : 0, dy = btn(13) || ay > 0.6 ? 1 : btn(12) || ay < -0.6 ? -1 : 0;
+      const d = dx + ',' + dy, now = performance.now();
+      if ((dx || dy) && (d !== this.dir || now > this.rep)) { this.move(dx, dx ? 0 : dy); this.rep = now + (d !== this.dir ? 380 : 140); document.body.classList.add('padmode'); }
+      this.dir = (dx || dy) ? d : null;
+      if (edge(0)) this.activate();
+      if (edge(1)) this.back();
+      if (edge(4) || edge(5)) { const f = this.focus; if (f && (f.tagName === 'SELECT' || f.type === 'range')) { if (f.tagName === 'SELECT') { f.selectedIndex = (f.selectedIndex + (edge(5) ? 1 : f.options.length - 1)) % f.options.length; f.dispatchEvent(new Event('change', { bubbles: true })); } else { f.value = +f.value + (edge(5) ? 1 : -1) * (+f.step || 1) * 2; f.dispatchEvent(new Event('input', { bubbles: true })); } } }
+      const ry = p.axes[3] || 0; if (Math.abs(ry) > 0.2) { const sc = document.getElementById('screens'); sc.scrollTop += ry * 18; }
+      this.prev = p.buttons.map(b => b.pressed);
+    }
+  }
+  W.PadNav = PadNav;
+  window.addEventListener('mousemove', () => document.body.classList.remove('padmode'));
+
+  class UI {
+    constructor(app) { this.app = app; this.root = document.getElementById('screens'); this.previews = []; }
+    show(html) {
+      this.previews.forEach(p => p.dispose()); this.previews = [];
+      this.root.classList.remove('hidden');
+      this.root.innerHTML = '<div class="screen">' + html + '</div>';
+      this.root.scrollTop = 0;
+      return this.root.firstChild;
+    }
+    hide() { this.previews.forEach(p => p.dispose()); this.previews = []; this.root.classList.add('hidden'); this.root.innerHTML = ''; }
+    on(sel, fn) { this.root.querySelectorAll(sel).forEach(e => e.addEventListener('click', ev => fn(ev, e))); }
+    preview(sel, ac) { const host = this.root.querySelector(sel); if (host) this.previews.push(new Preview(host, ac, this.app.state ? W.NATIONS[this.app.state.nation].insignia : null)); }
+
+    // ---------------- title ----------------
+    async title() {
+      const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
+      const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
+      this.show(`
+        <div class="title-wrap">
+          <div class="emblem"></div>
+          <h1 class="game-title">WINGS OF SERVICE</h1>
+          <p class="subtitle">Enlist. Train. Earn your wings, your call sign and your aircraft.</p>
+          <div class="menu">
+            ${latest ? '<button class="btn primary" id="cont">Continue: ' + esc(C().displayName(latest)) + '</button>' : ''}
+            <button class="btn" id="new">New career</button>
+            <button class="btn" id="load">Load career</button>
+            <button class="btn" id="settings">Settings</button>
+            <button class="btn" id="controls">Controls</button>
+            <button class="btn ghost" id="quit">Quit</button>
+          </div>
+          <p class="foot muted">Version 1.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+        </div>`);
+      this.on('#cont', () => this.app.open(latest));
+      this.on('#new', () => this.slots(true));
+      this.on('#load', () => this.slots(false));
+      this.on('#settings', () => this.settings(() => this.title()));
+      this.on('#controls', () => this.controls(() => this.title()));
+      this.on('#quit', () => { if (window.wosAPI) window.wosAPI.quit(); else window.close(); });
+    }
+    async slots(isNew) {
+      const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
+      const card = (s, i) => {
+        if (!s) return '<div class="card slot"><h3>Slot ' + i + '</h3><p class="muted">Empty</p><button class="btn primary" data-new="' + i + '">Start a career here</button></div>';
+        const n = W.NATIONS[s.nation], b = n.branches[s.branch];
+        const status = s.status === 'training' ? 'In flight training · ' + s.syllabus.filter(e => e.passed).length + '/' + s.syllabus.length + ' sorties passed' : s.status === 'ground' ? 'Ground duty: ' + esc(s.ground.role) : 'Flying the ' + esc(W.AC[s.assignment.acId].name);
+        return '<div class="card slot"><h3>Slot ' + i + '</h3><p>' + flag(n) + ' <b>' + esc(C().displayName(s)) + '</b></p><p class="muted">' + esc(b.name) + '<br>' + status + '<br>Saved ' + fmtDate(s.saved) + '</p><div class="row"><button class="btn primary" data-play="' + i + '">Play</button>' + (isNew ? '<button class="btn" data-over="' + i + '">Overwrite</button>' : '') + '<button class="btn ghost danger" data-del="' + i + '">Delete</button></div></div>';
+      };
+      this.show('<h2>' + (isNew ? 'New career: choose a save slot' : 'Load career') + '</h2><div class="grid3">' + saves.map((s, i) => card(s, i + 1)).join('') + '</div><div class="row"><button class="btn ghost" id="back">Back</button></div>');
+      this.on('#back', () => this.title());
+      this.on('[data-new]', (e, b) => this.enlist(+b.dataset.new));
+      this.on('[data-over]', (e, b) => { if (confirm('Overwrite this career? It cannot be undone.')) this.enlist(+b.dataset.over); });
+      this.on('[data-play]', (e, b) => this.app.open(saves[+b.dataset.play - 1]));
+      this.on('[data-del]', async (e, b) => { if (confirm('Delete this career permanently?')) { await W.Saves.remove(+b.dataset.del); this.slots(isNew); } });
+    }
+
+    // ---------------- enlistment ----------------
+    enlist(slot) {
+      const sel = { nation: 'US', branch: 'airforce', name: '', diff: this.app.settings.difficulty || 'standard', jetOnly: false, t7: true };
+      const render = () => {
+        const n = W.NATIONS[sel.nation];
+        const br = id => {
+          const b = n.branches[id];
+          const ac = b.aircraft.map(x => W.AC[x]);
+          return '<div class="card pick ' + (sel.branch === id ? 'sel' : '') + '" data-branch="' + id + '"><h3>' + (id === 'navy' ? '⚓ ' : '✈ ') + esc(b.name) + '</h3>' +
+            '<p class="muted">Pipeline: ' + b.phases.map(p => esc(p.name) + ' (' + esc(W.AC[p.trainer].name) + ')').join(' → ') + (b.carrier ? ' → carrier qualification aboard ' + esc(b.carrier.name) : '') + '</p>' +
+            '<p class="small">Possible assignments: ' + ac.map(a => esc(a.name) + (a.status === 'retired' ? '*' : '')).join(', ') + '</p>' +
+            (ac.some(a => a.status === 'retired') ? '<p class="small muted">* retired type kept as a rare special-selection slot</p>' : '') + '</div>';
+        };
+        this.show(`
+          <h2>Enlistment</h2>
+          <div class="form">
+            <label>Your name (as it will appear in game)<input id="nm" maxlength="24" value="${esc(sel.name)}" placeholder="e.g. Salil Bhat"></label>
+          </div>
+          <h3>Choose your country</h3>
+          <div class="grid4">${Object.values(W.NATIONS).map(x => '<div class="card pick ' + (sel.nation === x.id ? 'sel' : '') + '" data-nation="' + x.id + '">' + flag(x) + '<h3>' + esc(x.name) + '</h3><p class="muted small">' + esc(x.branches.navy.name) + '<br>' + esc(x.branches.airforce.name) + '</p></div>').join('')}</div>
+          <h3>Choose your service</h3>
+          <div class="grid2">${br('navy')}${br('airforce')}</div>
+          <div class="form row">
+            <label class="chk"><input type="checkbox" id="jetonly" ${sel.jetOnly ? 'checked' : ''}> Jet-only training: fly every stage in the advanced jet trainer (real pipelines start in a turboprop)</label>
+            ${sel.nation === 'US' && sel.branch === 'airforce' ? '<label class="chk"><input type="checkbox" id="t7" ' + (sel.t7 ? 'checked' : '') + '> Advanced stage in the T-7A Red Hawk (replacing the T-38C; first students from 2027)</label>' : ''}
+            <label>Difficulty <select id="diff"><option value="standard" ${sel.diff === 'standard' ? 'selected' : ''}>Standard (pass mark 60)</option><option value="realistic" ${sel.diff === 'realistic' ? 'selected' : ''}>Realistic (pass mark 66)</option></select></label>
+          </div>
+          <div class="note">Training is graded on every sortie. Four downs, three failures of the same sortie or three crashes send you to a Progress Review Board, and you will be moved to ground duties. Good work on the ground can earn a second chance.</div>
+          <div class="row"><button class="btn ghost" id="back">Back</button><button class="btn primary" id="go">Report for training</button></div>`);
+        const nm = this.root.querySelector('#nm');
+        nm.addEventListener('input', () => { sel.name = nm.value; });
+        this.root.querySelector('#diff').addEventListener('change', e => { sel.diff = e.target.value; });
+        this.root.querySelector('#jetonly').addEventListener('change', e => { sel.jetOnly = e.target.checked; });
+        const t7 = this.root.querySelector('#t7'); if (t7) t7.addEventListener('change', e => { sel.t7 = e.target.checked; });
+        this.on('[data-nation]', (e, el) => { sel.name = nm.value; sel.nation = el.dataset.nation; render(); });
+        this.on('[data-branch]', (e, el) => { sel.name = nm.value; sel.branch = el.dataset.branch; render(); });
+        this.on('#back', () => this.slots(true));
+        this.on('#go', async () => {
+          const name = (nm.value || '').trim().replace(/\s+/g, ' ');
+          if (name.length < 2) { W.toast('Enter a name of at least 2 characters'); nm.focus(); return; }
+          const s = C().create(slot, name, sel.nation, sel.branch, sel.diff);
+          s.jetOnly = sel.jetOnly; s.t7 = sel.nation === 'US' && sel.branch === 'airforce' && sel.t7;
+          this.app.settings.difficulty = sel.diff;
+          await W.Saves.save(s);
+          this.app.open(s);
+        });
+      };
+      render();
+    }
+
+    profileCard(s) {
+      const n = W.NATIONS[s.nation], b = n.branches[s.branch], t = C().traits(s);
+      return '<div class="card profile">' + flag(n) + '<h2>' + esc(C().displayName(s)) + '</h2><p class="muted">' + esc(b.name) + '</p>' +
+        '<div class="stats"><div><b>' + s.sorties + '</b><span>sorties</span></div><div><b>' + s.hours.toFixed(1) + '</b><span>flight hours</span></div><div><b>' + s.downs + '</b><span>downs</span></div><div><b>' + s.crashes + '</b><span>crashes</span></div></div>' +
+        (s.sorties ? bar('Precision', t.precision) + bar('Smoothness', t.smoothness) + bar('Aggression', t.aggression, 'amber') + bar('Safety', t.safety) : '<p class="muted small">Your flying style will be measured from your first sortie.</p>') + '</div>';
+    }
+    logCard(s) { return '<div class="card log"><h3>Logbook</h3>' + s.log.slice(0, 12).map(l => '<p class="small"><span class="muted">' + fmtDate(l.t) + '</span><br>' + esc(l.text) + '</p>').join('') + '</div>'; }
+
+    // ---------------- training hub ----------------
+    trainingHub(s) {
+      const b = C().branch(s), next = C().nextExercise(s);
+      const limit = s.retestUsed ? 2 : 4;
+      const phases = b.phases.map(p => {
+        const rows = s.syllabus.filter(e => e.phase === p.key).map(e => {
+          const d = W.SYLLABUS.find(x => x.id === e.id);
+          const isNext = next && next.id === e.id;
+          const ac = W.AC[W.exerciseAircraft(e.id, b, W.NATIONS[s.nation], s)];
+          return '<div class="ex ' + (e.passed ? 'passed' : isNext ? 'next' : 'locked') + '"><span class="ico">' + (e.passed ? '✓' : isNext ? '▶' : '·') + '</span><div class="grow"><b>' + esc(d.name) + '</b><br><span class="muted small">' + esc(ac.name) + (e.attempts ? ' · ' + e.attempts + ' attempt' + (e.attempts > 1 ? 's' : '') : '') + (e.fails ? ' · ' + e.fails + ' down' + (e.fails > 1 ? 's' : '') : '') + '</span></div><span class="score">' + (e.best !== null ? e.best : '') + '</span>' + (isNext ? '<button class="btn primary sm" data-brief="' + e.id + '">Brief</button>' : e.passed ? '<button class="btn sm ghost" data-brief="' + e.id + '">Re-fly</button>' : '') + '</div>';
+        }).join('');
+        return rows ? '<div class="phase"><h3>' + esc(p.name) + ' <span class="muted small">· ' + esc(p.base) + '</span></h3>' + rows + '</div>' : '';
+      }).join('');
+      this.show(`
+        <div class="topbar"><h2>Flight training</h2><div class="row"><button class="btn ghost sm" id="settings">Settings</button><button class="btn ghost sm" id="controls">Controls</button><button class="btn ghost sm" id="quit">Save and exit to title</button></div></div>
+        <div class="cols"><div class="col-l">${this.profileCard(s)}
+          <div class="card"><h3>Standing</h3><p>Downs: <b class="${s.downs >= limit - 1 ? 'warn' : ''}">${s.downs} / ${limit}</b> before a review board.</p><p>Current training score: <b>${C().trainingScore(s)}</b></p>${s.retestUsed ? '<p class="warn small">Second chance: one more board ends your flying career.</p>' : ''}</div>
+          ${this.logCard(s)}</div>
+        <div class="col-r"><div class="card syllabus"><h3>Syllabus</h3>${phases}</div></div></div>`);
+      this.on('[data-brief]', (e, el) => this.briefExercise(s, el.dataset.brief));
+      this.on('#settings', () => this.settings(() => this.trainingHub(s)));
+      this.on('#controls', () => this.controls(() => this.trainingHub(s)));
+      this.on('#quit', async () => { await W.Saves.save(s); this.app.state = null; this.title(); });
+    }
+    briefExercise(s, exId) {
+      const b = C().branch(s), n = W.NATIONS[s.nation];
+      const d = W.SYLLABUS.find(x => x.id === exId), ac = W.AC[W.exerciseAircraft(exId, b, n, s)];
+      const ph = b.phases.find(p => p.key === s.syllabus.find(e => e.id === exId).phase) || b.phases[b.phases.length - 1];
+      this.show(`
+        <div class="brief">
+          <p class="muted">${esc(ph.base)} · ${esc(ph.name)}</p>
+          <h2>${esc(d.name)}</h2>
+          <div class="cols"><div class="col-l">
+            <div class="card"><h3>Mission</h3><p>${esc(d.brief)}</p><h3>Instructor's notes</h3><ul>${d.tips.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>
+            ${d.carrier ? '<p class="muted small">Ship: ' + esc(b.carrier.name) + ' (' + ({ catobar: 'catapult launch, arrested recovery', stobar: 'ski-jump launch, arrested recovery', stovl: 'ski-jump launch, vertical landing' }[b.carrier.type]) + ')</p>' : ''}
+            ${d.night ? '<p class="warn small">Night sortie.</p>' : ''}</div>
+            ${this.keyCard()}
+          </div><div class="col-r"><div class="card"><h3>Aircraft</h3><div class="pv" id="pv"></div><p><b>${esc(ac.name)}</b></p><p class="muted small">Stall ≈ ${Math.round(ac.vs * 1.94)} kt clean · max ≈ ${Math.round(ac.vmax * 1.94)} kt at sea level · ${ac.g} G limit${ac.ab ? ' · afterburner' : ''}${ac.stovl ? ' · STOVL' : ''}</p></div></div></div>
+          <div class="row"><button class="btn ghost" id="back">Back</button><button class="btn primary big" id="fly">Fly the sortie</button></div>
+        </div>`);
+      this.preview('#pv', ac);
+      this.on('#back', () => this.trainingHub(s));
+      this.on('#fly', () => this.app.flyExercise(s, exId));
+    }
+    keyCard() {
+      const pad = this.app.input.device === 'gamepad' || this.app.input.pads().some(p => p.mapping === 'standard');
+      const rows = pad ? [
+        ['Pitch / roll', 'Left stick'], ['Rudder', 'Right stick'], ['Throttle', 'RT / LT'], ['Gun · weapon', 'A · B'], ['Flaps · gear', 'X · Y'], ['Brakes · hook', 'LB · RB'],
+        ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / countermeasures', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · wingmen command', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu']
+      ] : [
+        ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
+        ['Gear · flaps · brakes', 'G · F · B'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
+        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Countermeasures', 'L'], ['Wingmen: attack my target · engage · rejoin', 'F1 · F2 · F3'], ['Camera · time compression', 'V · ] and ['], ['End sortie early (when allowed) · pause', 'K · Esc']
+      ];
+      return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
+    }
+
+    // ---------------- flight overlays ----------------
+    pauseMenu(on, flight) {
+      const el = document.getElementById('pause');
+      if (!on) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+      el.classList.remove('hidden');
+      el.innerHTML = '<div class="panel"><h2>Paused</h2><button class="btn primary" id="p-res">Resume</button><button class="btn" id="p-keys">Controls</button><label class="small">Volume <input type="range" id="p-vol" min="0" max="1" step="0.05" value="' + this.app.settings.volume + '"></label>' + (flight.ctx && flight.ctx.canEndEarly && !flight.ended ? '<button class="btn" id="p-end">End sortie now (auto RTB)</button>' : '') + '<button class="btn danger" id="p-abort">Abort sortie (counts as incomplete)</button><div id="p-extra"></div></div>';
+      el.querySelector('#p-res').onclick = () => flight.togglePause();
+      el.querySelector('#p-keys').onclick = () => { el.querySelector('#p-extra').innerHTML = this.keyCard(); };
+      el.querySelector('#p-vol').oninput = e => { this.app.settings.volume = +e.target.value; W.audio.setVolume(+e.target.value); };
+      const pe = el.querySelector('#p-end'); if (pe) pe.onclick = () => { flight.togglePause(); flight.ctx.endEarly(); };
+      el.querySelector('#p-abort').onclick = () => { el.classList.add('hidden'); el.innerHTML = ''; flight.paused = false; flight.abort(); };
+    }
+    flightEnd(r, cont) {
+      const el = document.getElementById('pause');
+      el.classList.remove('hidden');
+      el.innerHTML = '<div class="panel"><h2 class="' + (r.passed ? 'ok' : 'bad') + '">' + (r.passed ? 'SORTIE COMPLETE' : r.crashed ? 'AIRCRAFT LOST' : 'SORTIE FAILED') + '</h2><p>' + esc(r.reason || '') + '</p><p class="bigscore">' + r.score + '</p><button class="btn primary" id="p-cont">Debrief</button></div>';
+      const go = () => { window.removeEventListener('keydown', k); el.classList.add('hidden'); el.innerHTML = ''; cont(); };
+      const k = e => { if (e.code === 'Enter' || e.code === 'Space') go(); };
+      setTimeout(() => window.addEventListener('keydown', k), 600);
+      el.querySelector('#p-cont').onclick = go;
+    }
+
+    debrief(s, r, title, msg, next) {
+      const q = Object.keys(r.quirks).filter(k => r.quirks[k] > 0).map(k => QUIRK_TXT[k] + (r.quirks[k] > 1 ? ' ×' + r.quirks[k] : ''));
+      this.show(`
+        <div class="brief">
+          <p class="muted">Debrief</p><h2>${esc(title)}</h2>
+          <div class="cols"><div class="col-l"><div class="card">
+            <p class="bigscore ${r.passed ? 'ok' : 'bad'}">${r.aborted ? '—' : r.score}</p>
+            <p class="center">${r.aborted ? 'Incomplete' : r.passed ? 'PASS (pass mark ' + r.passMark + ')' : 'UNSATISFACTORY (pass mark ' + r.passMark + ')'}</p>
+            <p class="center muted">${esc(r.reason || '')}</p>
+          </div>
+          <div class="card"><h3>Grade sheet</h3>${bar('Objectives', r.objective)}${bar('Precision', r.precision)}${bar('Smoothness', r.smoothness)}${bar('Aggression', r.aggression, 'amber')}${bar('Safety', r.safety)}
+            <p class="small muted">Score = 45% objectives + 35% precision + 20% safety. Smoothness and aggression shape your call sign.</p></div></div>
+          <div class="col-r"><div class="card"><h3>Instructor comments</h3>
+            ${r.notes.length ? '<ul>' + r.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '<p class="muted">No specific comments.</p>'}
+            ${q.length ? '<p class="warn">Noted: ' + esc(q.join(', ')) + '.</p>' : '<p class="ok">No safety items noted.</p>'}
+            <p>Flight time ${(r.flightTime / 60).toFixed(1)} min${r.shots ? ' · ' + r.hits + ' hits from ' + r.shots + ' rounds/weapons' : ''}${r.kills ? ' · ' + r.kills + ' kills' : ''}</p>
+            ${msg ? '<div class="note">' + msg + '</div>' : ''}
+          </div></div></div>
+          <div class="row"><button class="btn primary big" id="next">Continue</button></div>
+        </div>`);
+      this.on('#next', next);
+    }
+
+    board(s, why, done) {
+      const g = s.ground;
+      this.show(`
+        <div class="brief narrow">
+          <p class="muted">Progress Review Board</p>
+          <h2>Removed from flight training</h2>
+          <div class="card"><p>The board reviewed your record: <b>${esc(why)}</b>.</p>
+          <p>Decision: you are removed from the pilot training pipeline${g.permanent ? ' permanently. This was your second board.' : '.'}</p>
+          <p>You are reassigned to <b>${esc(g.role)}</b>. The squadrons still need you: you will prepare aircraft and pilots for flight, and represent the base to the public.</p>
+          ${g.permanent ? '' : '<p class="note">Strong work on the ground (five or more jobs across at least three duties, averaging 70+) can earn a recommendation from the commanding officer for one more attempt at flight training.</p>'}</div>
+          <div class="row"><button class="btn primary" id="ok">Report for ground duty</button></div>
+        </div>`);
+      this.on('#ok', done);
+    }
+
+    // ---------------- ground hub ----------------
+    groundHub(s) {
+      const g = s.ground, n = W.NATIONS[s.nation], b = n.branches[s.branch];
+      const avg = g.scores.length ? Math.round(g.scores.reduce((a, c) => a + c, 0) / g.scores.length) : 0;
+      const jobs = Object.keys(W.GROUND_JOBS).map(k => { const j = W.GROUND_JOBS[k]; return '<div class="card job-card"><h3>' + esc(j.name) + '</h3><p class="muted small">' + esc(j.who) + (g.typeCounts[k] ? ' · done ' + g.typeCounts[k] + '×' : '') + '</p><p class="small">' + esc(j.desc) + '</p><button class="btn primary sm" data-job="' + k + '">Start</button></div>'; }).join('');
+      this.show(`
+        <div class="topbar"><h2>Ground duty · ${esc(g.role)}</h2><div class="row"><button class="btn ghost sm" id="settings">Settings</button><button class="btn ghost sm" id="quit">Save and exit to title</button></div></div>
+        ${g.retestOffered && s.status === 'ground' ? '<div class="banner">The commanding officer has recommended you for another attempt at flight training. <button class="btn primary sm" id="retest">Accept and return to training</button></div>' : ''}
+        <div class="cols"><div class="col-l">${this.profileCard(s)}
+          <div class="card"><h3>Duty record</h3><p>Jobs completed: <b>${g.jobs}</b> · average <b>${avg}</b></p><p class="small muted">${g.permanent ? 'Flight training is closed to you after a second board. You can keep rising through the ground branch.' : 'Recommendation for retraining: five jobs, three or more duty types, recent average 70+.'}</p></div>
+          ${this.logCard(s)}</div>
+        <div class="col-r"><div class="grid2">${jobs}</div></div></div>`);
+      this.on('[data-job]', (e, el) => this.groundJob(s, el.dataset.job));
+      this.on('#retest', async () => { C().acceptRetest(s); await W.Saves.save(s); this.trainingHub(s); });
+      this.on('#settings', () => this.settings(() => this.groundHub(s)));
+      this.on('#quit', async () => { await W.Saves.save(s); this.app.state = null; this.title(); });
+    }
+    groundJob(s, type) {
+      const b = C().branch(s);
+      const manned = b.aircraft.filter(id => W.AC[id].role !== 'drone');
+      const ac = W.AC[manned[Math.floor(Math.random() * Math.min(5, manned.length))]];
+      const weapons = ac.aam ? ['AAM', 'Fuel tank', 'Targeting pod', 'Empty'] : ac.bombs ? ['Guided bomb', 'Fuel tank', 'Empty'] : ['Fuel tank', 'Cargo pod', 'Empty'];
+      const host = this.show('<div id="jobhost"></div><div class="row"><button class="btn ghost" id="leave">Leave the job</button></div>');
+      this.on('#leave', () => this.groundHub(s));
+      W.runGroundJob(type, this.root.querySelector('#jobhost'), { acName: ac.name, base: b.phases[b.phases.length - 1].base, weapons }, async (score, summary) => {
+        const res = C().groundJob(s, type, score);
+        C().addLog(s, W.GROUND_JOBS[type].name + ': ' + score + '.');
+        await W.Saves.save(s);
+        this.show('<div class="brief narrow"><p class="muted">Duty report</p><h2>' + esc(W.GROUND_JOBS[type].name) + '</h2><div class="card"><p class="bigscore ' + (score >= 70 ? 'ok' : score >= 50 ? '' : 'bad') + '">' + score + '</p><p>' + esc(summary) + '</p><p class="muted">Duty average: ' + res.avg + '</p>' + (res.offer ? '<div class="banner">Your commanding officer has recommended you for another attempt at flight training.</div>' : '') + '</div><div class="row"><button class="btn primary" id="ok">Back to duty roster</button></div></div>');
+        this.on('#ok', () => this.groundHub(s));
+      });
+    }
+
+    // ---------------- graduation ----------------
+    graduation(s) {
+      const b = C().branch(s), n = W.NATIONS[s.nation];
+      const score = C().trainingScore(s);
+      const all = s.classmates.map(c => ({ name: c.name, score: c.score })).concat([{ name: s.name, score, me: true }]).sort((x, y) => y.score - x.score);
+      const myRank = all.findIndex(x => x.me) + 1;
+      this.show(`
+        <div class="brief narrow"><p class="muted">${esc(b.phases[b.phases.length - 1].base)}</p><h2>Graduation day</h2>
+        <div class="card"><p>You have completed every sortie in the syllabus. Final class standings:</p>
+        <table class="rank">${all.map((c, i) => '<tr class="' + (c.me ? 'me' : '') + '"><td>' + (i + 1) + '</td><td>' + esc(c.name) + '</td><td>' + c.score + '</td></tr>').join('')}</table>
+        <p>You finished <b>${W.ord(myRank)} of ${all.length}</b> with a training score of <b>${score}</b>.</p></div>
+        <div class="row"><button class="btn primary" id="next">Call sign ceremony</button></div></div>`);
+      this.on('#next', () => this.callsignCeremony(s));
+    }
+    callsignCeremony(s) {
+      if (!s.callsign) C().assignCallsign(s);
+      const t = C().traits(s);
+      this.show(`
+        <div class="brief narrow center"><p class="muted">The class has voted. The instructors have spoken.</p>
+        <div class="callsign-reveal">"${esc(s.callsign)}"</div>
+        <p>${esc(s.name)}, from now on you are <b>${esc(s.callsign)}</b>, because you ${esc(s.callsignWhy)}.</p>
+        <div class="card">${bar('Precision', t.precision)}${bar('Smoothness', t.smoothness)}${bar('Aggression', t.aggression, 'amber')}${bar('Safety', t.safety)}</div>
+        <div class="row center"><button class="btn primary" id="next">Aircraft selection</button></div></div>`);
+      W.audio.init(); W.audio.say('From now on, you are ' + s.callsign, true);
+      this.on('#next', () => this.preferences(s));
+    }
+    preferences(s) {
+      const b = C().branch(s);
+      if (!s.gradSlots) s.gradSlots = C().makeSlots(s);
+      const slots = s.gradSlots, score = C().trainingScore(s), t = C().traits(s);
+      const rows = b.aircraft.map(id => { const a = W.AC[id]; const ok = C().meetsReq(a, score, t); return '<tr class="' + (slots[id] ? '' : 'dim') + '"><td><b>' + esc(a.name) + '</b> ' + statusBadge(a) + '<br><span class="muted small">' + esc(ROLE_TXT[a.role]) + ' · ' + esc(a.bases.join(' / ')) + (a.note ? ' · ' + esc(a.note) : '') + '</span></td><td>' + slots[id] + '</td><td class="' + (ok ? 'ok' : 'warn') + '">' + a.minScore + (a.req ? '+' : '') + '</td></tr>'; }).join('');
+      const opt = b.aircraft.map(id => '<option value="' + id + '">' + esc(W.AC[id].name) + ' (' + slots[id] + ' slot' + (slots[id] === 1 ? '' : 's') + ')</option>').join('');
+      this.show(`
+        <div class="brief"><p class="muted">Selection board</p><h2>Rank your preferences</h2>
+        <div class="cols"><div class="col-l"><div class="card"><p>Slots available to this class. Students choose in order of class rank. Fighters and special types go to the top of the class, and some types have no slot at all this time.</p>
+        <table class="slots"><tr><th>Aircraft</th><th>Slots</th><th>Standard</th></tr>${rows}</table>
+        <p class="small muted">Your training score: <b>${score}</b>. "+" means extra requirements on precision or smoothness.</p></div></div>
+        <div class="col-r"><div class="card"><h3>Your dream sheet</h3>
+          <label>1st choice <select id="p1">${opt}</select></label>
+          <label>2nd choice <select id="p2">${opt}</select></label>
+          <label>3rd choice <select id="p3">${opt}</select></label>
+          <button class="btn primary big" id="go">Submit to the selection board</button></div></div></div></div>`);
+      const pref = b.aircraft.slice().sort((x, y) => W.AC[y].pop - W.AC[x].pop);
+      ['#p1', '#p2', '#p3'].forEach((q, i) => { this.root.querySelector(q).value = pref[i]; });
+      this.on('#go', () => {
+        const prefs = ['#p1', '#p2', '#p3'].map(q => this.root.querySelector(q).value).filter((v, i, a) => a.indexOf(v) === i);
+        const res = C().draft(s, prefs, slots);
+        C().graduate(s, res);
+        delete s.gradSlots;
+        W.Saves.save(s);
+        this.assignment(s, res, prefs);
+      });
+    }
+    assignment(s, res, prefs) {
+      const a = W.AC[s.assignment.acId], b = C().branch(s);
+      const first = prefs[0] === a.id;
+      this.show(`
+        <div class="brief"><p class="muted">Winging ceremony</p><h2>${esc(b.wings)} pinned</h2>
+        <div class="cols"><div class="col-l"><div class="card"><div class="pv big" id="pv"></div></div></div>
+        <div class="col-r"><div class="card"><p class="muted">${esc(C().displayName(s))}, you are assigned to:</p>
+          <h2 class="assign">${esc(a.name)}</h2><p>${esc(ROLE_TXT[a.role])} · <b>${esc(s.assignment.squadron)}</b><br>${esc(s.assignment.base)}</p>
+          ${statusBadge(a)} ${a.note ? '<p class="small muted">' + esc(a.note) + '</p>' : ''}
+          <p>${first ? 'You got your first choice.' : 'Not your first choice. How the board decided:'}</p>
+          ${first ? '' : '<ul>' + res.story.map(x => '<li class="small">' + esc(x) + '</li>').join('') + '</ul>'}
+          <p class="small">Class rank ${res.mine.rank} of ${res.order.length}. Classmates: ${res.order.filter(p => !p.player).slice(0, 6).map(p => esc(p.name.split(' ')[1]) + ' → ' + esc(W.AC[p.assigned].name)).join(', ')}…</p>
+          <p>Commissioned as <b>${esc(C().rankTitle(s))}</b>.</p>
+        </div></div></div>
+        <div class="row"><button class="btn primary big" id="go">Report to the squadron</button></div></div>`);
+      this.preview('#pv', a);
+      W.audio.say('Congratulations. You are assigned to the ' + a.name.split('(')[0], true);
+      this.on('#go', () => this.squadronHub(s));
+    }
+
+    // ---------------- squadron ----------------
+    squadronHub(s) {
+      const a = W.AC[s.assignment.acId], q = s.squadron;
+      if (!q.board) { q.board = C().missionBoard(s); W.Saves.save(s); }
+      const trans = C().transitionOptions(s);
+      this.show(`
+        <div class="topbar"><h2>${esc(s.assignment.squadron)} <span class="muted small">· ${esc(s.assignment.base)}</span></h2><div class="row"><button class="btn ghost sm" id="settings">Settings</button><button class="btn ghost sm" id="controls">Controls</button><button class="btn ghost sm" id="quit">Save and exit to title</button></div></div>
+        <div class="cols"><div class="col-l">${this.profileCard(s)}
+          <div class="card"><h3>Service record</h3><p>Missions: <b>${q.missions}</b> · recent average <b>${C().squadAvg(s)}</b></p>
+          <p>Medals: ${q.medals.length ? q.medals.map(m => '<span class="tag medal">' + esc(m) + '</span>').join(' ') : '<span class="muted">none yet</span>'}</p></div>
+          ${this.logCard(s)}</div>
+        <div class="col-r"><div class="card"><div class="pv" id="pv"></div><h3>${esc(a.name)}</h3><p class="muted small">${esc(ROLE_TXT[a.role])} ${statusBadge(a)}</p></div>
+          <div class="card"><h3>Mission board</h3>${q.board.map((m, i) => '<div class="mission"><div class="grow"><b>' + esc(m.name) + '</b><p class="small">' + esc(m.brief) + '</p></div><button class="btn primary sm" data-m="' + i + '">Brief</button></div>').join('')}</div>
+          ${trans.length ? '<div class="card"><h3>Transition opportunity</h3><p class="small">Your record qualifies you to apply for a different airframe.</p><select id="tr">' + trans.map(id => '<option value="' + id + '">' + esc(W.AC[id].name) + '</option>').join('') + '</select> <button class="btn sm" id="trgo">Apply</button></div>' : ''}
+        </div></div>`);
+      this.preview('#pv', a);
+      this.on('[data-m]', (e, el) => this.briefMission(s, q.board[+el.dataset.m]));
+      this.on('#trgo', async () => { const id = this.root.querySelector('#tr').value; if (Math.random() < 0.6) { C().transition(s, id); W.toast('Transition approved: ' + W.AC[id].name); } else { C().addLog(s, 'Transition application to the ' + W.AC[id].name + ' was turned down this cycle.'); s.squadron.missions -= 0; W.toast('Application turned down this cycle'); s.squadron.board = null; } await W.Saves.save(s); this.squadronHub(s); });
+      this.on('#settings', () => this.settings(() => this.squadronHub(s)));
+      this.on('#controls', () => this.controls(() => this.squadronHub(s)));
+      this.on('#quit', async () => { await W.Saves.save(s); this.app.state = null; this.title(); });
+    }
+    briefMission(s, entry) {
+      const a = W.AC[s.assignment.acId], b = C().branch(s);
+      const m = W.makeMission(entry.kind, a, entry.lvl);
+      const start = W.resolveStart(m, a, b);
+      this.show(`
+        <div class="brief"><p class="muted">${esc(s.assignment.squadron)} · ${esc(a.name)}</p><h2>${esc(m.name)}</h2>
+        <div class="cols"><div class="col-l"><div class="card"><h3>Mission</h3><p>${esc(m.brief)}</p><ul>${m.tips.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>
+          <p class="muted small">Departure: ${start === 'cat' ? 'catapult from ' + esc(b.carrier.name) : start === 'deckRun' ? 'ski-jump from ' + esc(b.carrier.name) : esc(s.assignment.base) + ', runway 36'}${m.night ? ' · night' : ''}</p></div>${this.keyCard()}</div>
+        <div class="col-r"><div class="card"><div class="pv" id="pv"></div><p><b>${esc(a.name)}</b></p><p class="small muted">Weapons: ${a.guns ? 'gun · ' : ''}${a.aam ? a.aam + ' AAM · ' : ''}${a.bombs ? a.bombs + (a.guided ? ' guided' : '') + ' bombs' : ''}${!a.guns && !a.aam && !a.bombs ? 'none' : ''}</p></div></div></div>
+        <div class="row"><button class="btn ghost" id="back">Back</button><button class="btn primary big" id="fly">Fly the mission</button></div></div>`);
+      this.preview('#pv', a);
+      this.on('#back', () => this.squadronHub(s));
+      this.on('#fly', () => { m.start = start; this.app.flyMission(s, entry, m); });
+    }
+
+    // ---------------- settings & controls ----------------
+    settings(back) {
+      const S = this.app.settings, J = S.joy;
+      const axSel = (k) => '<select data-joy="' + k + '">' + [-1, 0, 1, 2, 3, 4, 5, 6, 7].map(i => '<option value="' + i + '" ' + (J[k] === i ? 'selected' : '') + '>' + (i < 0 ? 'none' : 'axis ' + i) + '</option>').join('') + '</select>';
+      const btnSel = (k) => '<select data-joyb="' + k + '">' + Array.from({ length: 16 }, (_, i) => '<option value="' + i + '" ' + (J[k] === i ? 'selected' : '') + '>button ' + i + '</option>').join('') + '</select>';
+      const inv = k => '<label class="chk"><input type="checkbox" data-inv="' + k + '" ' + (J[k] ? 'checked' : '') + '> invert</label>';
+      this.show(`
+        <h2>Settings</h2>
+        <div class="grid2">
+          <div class="card form">
+            <h3>Game</h3>
+            <label>Master volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></label>
+            <label class="chk"><input type="checkbox" id="voice" ${S.voice ? 'checked' : ''}> Instructor voice (text-to-speech)</label>
+            <label>Graphics quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <label>Field of view <input type="range" id="fov" min="50" max="90" step="1" value="${S.fov}"></label>
+            <label>Units <select id="units"><option value="imperial">Knots and feet (aviation standard)</option><option value="metric">km/h and metres</option></select></label>
+            <button class="btn" id="fs">Toggle full screen (F11)</button>
+          </div>
+          <div class="card form">
+            <h3>Controls</h3>
+            <label class="chk"><input type="checkbox" id="inv" ${S.invertPitch ? 'checked' : ''}> Invert pitch</label>
+            <label class="chk"><input type="checkbox" id="ms" ${S.mouseSteer ? 'checked' : ''}> Mouse steering (mouse position acts as the stick)</label>
+            <label>Mouse sensitivity <input type="range" id="msens" min="0.3" max="2" step="0.05" value="${S.mouseSens}"></label>
+            <label>Keyboard sensitivity <input type="range" id="ksens" min="0.3" max="1" step="0.05" value="${S.kbSens}"></label>
+            <label>Stick dead zone <input type="range" id="dz" min="0" max="0.3" step="0.01" value="${S.deadzone}"></label>
+            <h3>Flight stick / HOTAS mapping</h3>
+            <p class="small muted">Standard gamepads (Xbox, PlayStation) are mapped automatically. For a flight stick, move each control and watch the live readout to find its axis.</p>
+            <div class="joygrid"><span>Roll</span>${axSel('roll')}${inv('invRoll')}<span>Pitch</span>${axSel('pitch')}${inv('invPitch')}<span>Throttle</span>${axSel('throttle')}${inv('invThrottle')}<span>Rudder</span>${axSel('yaw')}${inv('invYaw')}</div>
+            <div class="joygrid"><span>Fire</span>${btnSel('fire')}<span></span><span>Weapon</span>${btnSel('weapon')}<span></span><span>Gear</span>${btnSel('gear')}<span></span><span>Flaps</span>${btnSel('flaps')}<span></span><span>Brakes</span>${btnSel('brake')}<span></span><span>Hook</span>${btnSel('hook')}<span></span></div>
+            <pre id="padread" class="padread">No controller detected. Press a button on it to wake it up.</pre>
+            <h3>Gamepad buttons</h3>
+            <label class="chk"><input type="checkbox" id="rumble" ${S.rumble !== false ? 'checked' : ''}> Vibration</label>
+            <label class="chk"><input type="checkbox" id="padinv" ${S.invertPadPitch ? 'checked' : ''}> Invert gamepad pitch</label>
+            <div class="joygrid">${Object.keys(W.DEFAULT_SETTINGS.pad).map(k => '<span>' + ({ fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Wingmen', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)' }[k]) + '</span><select data-padb="' + k + '">' + Array.from({ length: 17 }, (_, i) => '<option value="' + (i - 1) + '" ' + (((S.pad || W.DEFAULT_SETTINGS.pad)[k]) === i - 1 ? 'selected' : '') + '>' + (i ? 'button ' + (i - 1) : 'none') + '</option>').join('') + '</select><button class="btn sm" data-listen="' + k + '">Press…</button>').join('')}</div>
+          </div>
+        </div>
+        <div class="row"><button class="btn primary" id="save">Save and go back</button></div>`);
+      const r = this.root;
+      r.querySelector('#quality').value = S.quality; r.querySelector('#units').value = S.units;
+      const id = setInterval(() => { const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
+      this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
+      this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
+      this.on('#save', async () => {
+        clearInterval(id);
+        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value;
+        S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
+        r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
+        r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.value; });
+        r.querySelectorAll('[data-inv]').forEach(e => { J[e.dataset.inv] = e.checked; });
+        S.pad = S.pad || Object.assign({}, W.DEFAULT_SETTINGS.pad);
+        r.querySelectorAll('[data-padb]').forEach(e => { S.pad[e.dataset.padb] = +e.value; });
+        S.rumble = r.querySelector('#rumble').checked; S.invertPadPitch = r.querySelector('#padinv').checked;
+        this.app.input.settings = S; W.audio.setVolume(S.volume); W.audio.voiceOn = S.voice;
+        await W.Saves.saveSettings(S);
+        back();
+      });
+    }
+    controls(back) {
+      this.show(`<h2>Controls</h2><div class="grid2">${this.keyCard()}
+        <div class="card keys"><h3>Gamepad (standard layout)</h3><table>
+        <tr><td>Left stick</td><td>Pitch and roll</td></tr><tr><td>Right stick (horizontal)</td><td>Rudder</td></tr><tr><td>RT / LT</td><td>Throttle up / down</td></tr>
+        <tr><td>A</td><td>Gun</td></tr><tr><td>B</td><td>Fire selected weapon</td></tr><tr><td>X / Y</td><td>Flaps / gear</td></tr><tr><td>LB / RB</td><td>Brakes / hook</td></tr>
+        <tr><td>D-pad up / down</td><td>Launch / nozzles</td></tr><tr><td>D-pad left / right</td><td>Target / drop</td></tr><tr><td>Left stick click</td><td>Change weapon</td></tr><tr><td>View / Menu</td><td>Camera / pause</td></tr></table>
+        <h3>Flight stick</h3><p class="small">Axes and main buttons are set in Settings. Extra buttons: 6 target, 7 launch, 8 nozzles, 9 pause, 10 camera, 11 drop.</p>
+        <h3>Flying tips</h3><ul class="small"><li>Pull back (S, Down arrow, stick back) to raise the nose.</li><li>Rotate for take-off at about the stall speed shown in the briefing.</li><li>On approach, fly about 1.3× the stall speed with gear and full flaps.</li><li>The circle on the HUD is where the aircraft is actually going.</li></ul></div></div>
+        <div class="row"><button class="btn primary" id="back">Back</button></div>`);
+      this.on('#back', back);
+    }
+  }
+  W.UI = UI;
+})();

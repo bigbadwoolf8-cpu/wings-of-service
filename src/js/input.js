@@ -1,0 +1,162 @@
+// Input: keyboard, mouse, standard gamepads and HOTAS / flight sticks.
+'use strict';
+(function () {
+  const W = window.WOS;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const DEFAULT_SETTINGS = {
+    invertPitch: false, mouseSteer: false, mouseSens: 1.0, kbSens: 1.0, deadzone: 0.08,
+    joy: { roll: 0, pitch: 1, throttle: 2, yaw: 5, invRoll: false, invPitch: false, invThrottle: true, invYaw: false, fire: 0, weapon: 1, gear: 2, flaps: 3, brake: 4, hook: 5 },
+    pad: { fire: 0, weapon: 1, flaps: 2, gear: 3, brake: 4, hook: 5, camera: 8, pause: 9, weaponCycle: 10, wingCycle: 11, launch: 12, nozzle: 13, target: 14, drop: 15, lights: -1 },
+    rumble: true, invertPadPitch: false,
+    volume: 1.0, voice: true, quality: 'medium', units: 'imperial', difficulty: 'standard', fov: 65
+  };
+  W.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
+
+  class Input {
+    constructor() {
+      this.keys = new Set(); this.pressed = new Set();
+      this.mouse = { x: 0, y: 0, left: false, right: false, inside: false };
+      this.state = { pitch: 0, roll: 0, yaw: 0, throttle: null, throttleDelta: 0, fire: false, weapon: false };
+      this.kb = { pitch: 0, roll: 0, yaw: 0 };
+      this.padPrev = {}; this.device = 'keyboard';
+      this.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+      window.addEventListener('keydown', e => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
+        if (!this.keys.has(e.code)) this.pressed.add(e.code);
+        this.keys.add(e.code); this.device = 'keyboard';
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F2', 'F3'].includes(e.code) && this.active) e.preventDefault();
+      });
+      window.addEventListener('keyup', e => this.keys.delete(e.code));
+      window.addEventListener('blur', () => this.keys.clear());
+      window.addEventListener('mousemove', e => { this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1; this.mouse.y = (e.clientY / window.innerHeight) * 2 - 1; });
+      window.addEventListener('mousedown', e => { if (!this.active) return; if (e.button === 0) { this.mouse.left = true; this.pressed.add('Mouse0'); } if (e.button === 2) { this.mouse.right = true; this.pressed.add('Mouse2'); } });
+      window.addEventListener('mouseup', e => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
+      window.addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
+      window.addEventListener('wheel', e => { if (this.active) this.wheel = (this.wheel || 0) - Math.sign(e.deltaY); });
+      window.addEventListener('gamepadconnected', e => { W.toast && W.toast((e.gamepad.mapping === 'standard' ? 'Gamepad' : 'Flight stick') + ' connected: ' + e.gamepad.id.slice(0, 40)); });
+    }
+    down(code) { return this.keys.has(code); }
+    hit(code) { return this.pressed.has(code); }
+    // edge-triggered action names, combining keyboard and pad buttons
+    action(name) { return this.actions && this.actions.has(name); }
+    pads() { const list = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : []; return list; }
+    dz(v) { const d = this.settings.deadzone; return Math.abs(v) < d ? 0 : Math.sign(v) * (Math.abs(v) - d) / (1 - d); }
+    poll(dt) {
+      const s = this.settings, st = this.state, k = this.keys;
+      const actions = new Set();
+      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm' };
+      this.pressed.forEach(c => { if (mapKey[c]) actions.add(mapKey[c]); });
+      if (this.pressed.has('Mouse2')) actions.add('weapon');
+      // keyboard axes with smoothing
+      const sens = s.kbSens;
+      const tp = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
+      const tr = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+      const ty = (k.has('KeyE') || k.has('Period') ? 1 : 0) - (k.has('KeyQ') || k.has('Comma') ? 1 : 0);
+      const rate = 3.5 * dt;
+      this.kb.pitch += clamp(tp * sens - this.kb.pitch, -rate, rate);
+      this.kb.roll += clamp(tr * sens - this.kb.roll, -rate * 1.4, rate * 1.4);
+      this.kb.yaw += clamp(ty - this.kb.yaw, -rate, rate);
+      let pitch = this.kb.pitch, roll = this.kb.roll, yaw = this.kb.yaw;
+      let thrDelta = 0, thrAbs = null;
+      if (k.has('ShiftLeft') || k.has('ShiftRight') || k.has('Equal') || k.has('NumpadAdd')) thrDelta += 0.5;
+      if (k.has('ControlLeft') || k.has('ControlRight') || k.has('Minus') || k.has('NumpadSubtract')) thrDelta -= 0.5;
+      for (let i = 1; i <= 9; i++) if (this.pressed.has('Digit' + i)) thrAbs = i / 10;
+      if (this.pressed.has('Digit0')) thrAbs = 1;
+      if (this.pressed.has('Backquote')) thrAbs = 0;
+      if (this.wheel) { thrDelta += this.wheel * 3; this.wheel = 0; }
+      let fire = k.has('Space') || this.mouse.left;
+      // mouse virtual stick
+      if (s.mouseSteer && this.active) {
+        const mx = clamp(this.mouse.x * 1.6 * s.mouseSens, -1, 1), my = clamp(this.mouse.y * 1.6 * s.mouseSens, -1, 1);
+        if (Math.abs(mx) > 0.04) roll = clamp(roll + mx, -1, 1);
+        if (Math.abs(my) > 0.04) pitch = clamp(pitch + my, -1, 1);
+      }
+      // gamepads and sticks
+      for (const p of this.pads()) {
+        const prev = this.padPrev[p.index] || [];
+        const btn = i => p.buttons[i] && p.buttons[i].pressed;
+        const edge = i => btn(i) && !prev[i];
+        let used = false;
+        if (p.mapping === 'standard') {
+          const lx = this.dz(p.axes[0] || 0), ly = this.dz(p.axes[1] || 0), rx = this.dz(p.axes[2] || 0);
+          if (lx || ly || rx) used = true;
+          roll = clamp(roll + lx, -1, 1); pitch = clamp(pitch + ly, -1, 1); yaw = clamp(yaw + rx, -1, 1);
+          const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0;
+          if (rt > 0.05 || lt > 0.05) { thrDelta += (rt - lt) * 0.6; used = true; }
+          const PB = Object.assign({}, DEFAULT_SETTINGS.pad, s.pad || {});
+          if (PB.fire >= 0 && btn(PB.fire)) { fire = true; used = true; }
+          Object.keys(PB).forEach(a => { if (a !== 'fire' && PB[a] >= 0 && edge(PB[a])) { actions.add(a); used = true; } });
+          if (s.invertPadPitch) pitch = clamp(pitch - 2 * ly, -1, 1);
+        } else {
+          const J = s.joy;
+          const ax = i => (i >= 0 && p.axes[i] !== undefined) ? p.axes[i] : 0;
+          const r = this.dz(ax(J.roll)) * (J.invRoll ? -1 : 1), pi = this.dz(ax(J.pitch)) * (J.invPitch ? -1 : 1), y = this.dz(ax(J.yaw)) * (J.invYaw ? -1 : 1);
+          if (r || pi || y) used = true;
+          roll = clamp(roll + r, -1, 1); pitch = clamp(pitch + pi, -1, 1); yaw = clamp(yaw + y, -1, 1);
+          if (J.throttle >= 0 && p.axes[J.throttle] !== undefined) {
+            const raw = p.axes[J.throttle] * (J.invThrottle ? -1 : 1);
+            const t = (raw + 1) / 2;
+            if (this.lastJoyThr === undefined || Math.abs(t - this.lastJoyThr) > 0.01) { thrAbs = clamp(t, 0, 1); this.lastJoyThr = t; }
+          }
+          if (btn(J.fire)) { fire = true; used = true; }
+          if (edge(J.weapon)) actions.add('weapon');
+          if (edge(J.gear)) actions.add('gear');
+          if (edge(J.flaps)) actions.add('flaps');
+          if (edge(J.brake)) actions.add('brake');
+          if (edge(J.hook)) actions.add('hook');
+          if (edge(6)) actions.add('target');
+          if (edge(7)) actions.add('launch');
+          if (edge(8)) actions.add('nozzle');
+          if (edge(9)) actions.add('pause');
+          if (edge(10)) actions.add('camera');
+          if (edge(11)) actions.add('drop');
+        }
+        if (used) this.device = p.mapping === 'standard' ? 'gamepad' : 'joystick';
+        this.padPrev[p.index] = p.buttons.map(b => b.pressed);
+      }
+      if (s.invertPitch) pitch = -pitch;
+      // pitch convention: positive = nose up (stick back)
+      st.pitch = clamp(pitch, -1, 1); st.roll = clamp(roll, -1, 1); st.yaw = clamp(yaw, -1, 1);
+      st.throttleDelta = thrDelta; st.throttle = thrAbs; st.fire = fire;
+      this.actions = actions;
+      this.pressed.clear();
+      return st;
+    }
+    // Controller vibration (standard gamepads that support it)
+    rumble(strength, ms) {
+      if (!this.settings.rumble) return;
+      for (const p of this.pads()) {
+        const a = p.vibrationActuator;
+        if (a && a.playEffect) { try { a.playEffect('dual-rumble', { startDelay: 0, duration: ms || 120, strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength * 0.7) }); } catch (e) { /* not supported */ } }
+      }
+    }
+    // Wait for the next pressed pad button (for remapping). Resolves with its index or -1 after a timeout.
+    listenButton(ms) {
+      return new Promise(res => {
+        const start = performance.now(), base = (this.pads()[0] || { buttons: [] }).buttons.map(b => b.pressed);
+        const tick = () => {
+          const p = this.pads()[0];
+          if (p) for (let k = 0; k < p.buttons.length; k++) if (p.buttons[k].pressed && !base[k]) return res(k);
+          if (performance.now() - start > (ms || 5000)) return res(-1);
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+    }
+    // Live readout for the joystick mapping screen
+    rawPad() {
+      const p = this.pads()[0];
+      if (!p) return null;
+      return { id: p.id, mapping: p.mapping, axes: p.axes.map(a => a.toFixed(2)), buttons: p.buttons.map(b => b.pressed ? 1 : 0) };
+    }
+  }
+  W.Input = Input;
+  // Name of the control for an action, matching the device the player is using
+  W.keyName = function (action) {
+    const pad = W.app && W.app.input && W.app.input.device === 'gamepad';
+    const K = { launch: 'C', target: 'T', end: 'K', flares: 'L', gear: 'G', hook: 'H', nozzle: 'N', drop: 'J', weapon: 'X' };
+    const P = { launch: 'D-pad up', target: 'D-pad left', end: 'Menu, End sortie', flares: 'D-pad down', gear: 'Y', hook: 'RB', nozzle: 'D-pad down', drop: 'D-pad right', weapon: 'B' };
+    return (pad ? P : K)[action] || action;
+  };
+})();

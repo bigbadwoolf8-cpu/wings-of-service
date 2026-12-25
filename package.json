@@ -1,0 +1,38 @@
+{
+  "name": "wings-of-service",
+  "version": "2.0.0",
+  "description": "Military pilot career game",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "keywords": [],
+  "author": "Salil Bhat",
+  "license": "ISC",
+  "devDependencies": {
+    "@electron/asar": "^4.3.4",
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.3",
+    "three": "^0.160.0"
+  },
+  "productName": "Wings of Service",
+  "build": {
+    "appId": "com.salilbhat.wingsofservice",
+    "productName": "Wings of Service",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    }
+  }
+}

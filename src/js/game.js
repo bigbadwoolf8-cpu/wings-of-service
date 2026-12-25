@@ -1,0 +1,428 @@
+// Flight session: renderer, camera, main loop, mission context, scoring.
+'use strict';
+(function () {
+  const W = window.WOS;
+  const T = THREE;
+  const D2R = Math.PI / 180;
+  const clamp = W.clamp;
+
+  const pickW = a => a[Math.floor(Math.random() * a.length)];
+  class Flight {
+    constructor(app) {
+      this.app = app;
+      this.canvas = document.getElementById('gl');
+      this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+      this.renderer.setPixelRatio(1);
+      this.hud = new W.HUD(document.getElementById('hud'));
+      this.camera = new T.PerspectiveCamera(65, 1, 1, 120000);
+      this.running = false; this.paused = false;
+      window.addEventListener('resize', () => this.resize());
+      this.resize();
+      this.loop = this.loop.bind(this);
+    }
+    resize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    }
+
+    // opts: { ac, insignia, mission (def), params, branch, nation, onEnd }
+    start(opts) {
+      this.opts = opts;
+      const S = this.settings = this.app.settings;
+      this.camera.fov = S.fov || 65; this.camera.updateProjectionMatrix();
+      W.audio.init(); W.audio.setVolume(S.volume); W.audio.voiceOn = S.voice;
+      const night = !!(opts.mission.night || (opts.params && opts.params.night));
+      const shadows = S.quality !== 'low';
+      this.renderer.shadowMap.enabled = shadows; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+      this.world = new W.World(this.renderer, { night, quality: S.quality });
+      if (opts.mission.carrier && opts.branch.carrier) this.world.addCarrier(opts.branch.carrier);
+      if (opts.mission.fclp) this.world.addFCLPBox();
+      // parked aircraft at home field
+      const parked = (opts.branch.aircraft || []).slice(0, 6).map(id => W.AC[id]).filter(Boolean);
+      this.world.addParked(parked, opts.insignia);
+      this.weapons = new W.Weapons(this.world.scene, this.world);
+      const model = W.buildAircraft(opts.ac, opts.insignia);
+      this.world.scene.add(model);
+      this.plane = new W.Plane(opts.ac, model);
+      this.markers = []; this.objectives = []; this.threats = []; this.ais = []; this.targets = [];
+      this.missionTime = 0; this.timeScale = 1; this.ended = false; this.endTimer = 0; this.result = null;
+      this.cockpit = false; this.camMode = 0; this.camQuat = new T.Quaternion(); this.camPos = new T.Vector3();
+      this.ammo = { gun: opts.ac.guns ? 600 : 0, aam: opts.ac.aam, bombs: opts.ac.bombs };
+      this.weaponSel = opts.ac.aam > 0 ? 'aam' : opts.ac.bombs > 0 ? 'bomb' : 'gun';
+      this.lockT = 0; this.lockTarget = null; this.targetIdx = 0;
+      this.metrics = {
+        time: 0, jerk: 0, gOnset: 0, hiThrottle: 0, gSum: 0, spdSum: 0, prec: [], quirks: { lowFly: 0, bingo: 0, overG: 0, stall: 0, hardLand: 0, bolter: 0, overspeed: 0, crash: 0 },
+        lastIn: { pitch: 0, roll: 0 }, lastG: 1, lowT: -99, stallT: -99, ogT: -99, osT: -99, kills: 0, shots: 0, hits: 0
+      };
+      const ctx = this.ctx = new W.MissionContext(this);
+      this.cmdr = new W.Commander(this, !!opts.training);
+      this.spawn(opts.mission.start || 'runway', opts.mission.startOpts || {});
+      opts.mission.setup(ctx, opts.params || {});
+      ['onTouchdown', 'onKill', 'onLiftoff', 'onLeftDeck', 'onLaunched', 'onSimHit', 'onPlayerHit', 'onBomb'].forEach(k => {
+        if (typeof opts.mission[k] === 'function') ctx[k] = (...a) => opts.mission[k](ctx, ...a);
+      });
+      this.world.terrain.update(this.plane.pos.x, this.plane.pos.z, true);
+      if (this.lastShadows !== shadows) { this.world.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); this.lastShadows = shadows; }
+      this.plane.syncModel(0, 0);
+      this.snapCamera();
+      this.running = true; this.paused = false;
+      this.app.input.active = true;
+      document.getElementById('flight').classList.remove('hidden');
+      document.getElementById('flight').style.cursor = S.mouseSteer ? 'crosshair' : 'default';
+      this.last = performance.now();
+      this.hud.msgs = [];
+      requestAnimationFrame(this.loop);
+    }
+
+    spawn(kind, o) {
+      const P = this.plane, R = W.RUNWAY, C = this.world.carrier;
+      P.onGround = false; P.vel.set(0, 0, 0);
+      if (kind === 'runway') {
+        P.pos.set(o.x || 0, R.elev + 0.25 + P.gearH, o.z || R.south - 80);
+        P.setAttitude(0, 0, 0); P.onGround = true; P.throttle = 0; P.gear = true; P.flaps = P.ac.prop ? 0.3 : 0.5; P.brake = false;
+      } else if (kind === 'air') {
+        P.pos.set(o.x || 0, o.alt || 1200, o.z || 0);
+        const spd = o.speed || Math.max(P.ac.vs * 1.8, Math.min(P.ac.vmax * 0.6, 200));
+        P.flaps = o.flaps || 0;
+        P.setAttitude(o.hdg || 0, this.trimAlpha(P, spd, o.alt || 1200), 0);
+        const h = (o.hdg || 0) * Math.PI / 180;
+        P.vel.set(Math.sin(h) * spd, 0, -Math.cos(h) * spd);
+        P.throttle = o.throttle || 0.7; P.gear = !!o.gear; P.flaps = o.flaps || 0; P.hook = !!o.hook;
+        if (o.nozzle) { P.nozzle = P.nozzleTarget = o.nozzle; }
+      } else if (kind === 'cat' && C) {
+        const cat = C.cats ? C.cats[0] : null;
+        if (cat) { const p = C.world(cat.x, 0, cat.z); P.pos.set(p.x, C.deckH + P.gearH, p.z); P.cat = null; P.holdBrake = true; }
+        P.setAttitude(0, 0, 0); P.onGround = true; P.vel.copy(C.vel()); P.flaps = 0.5; P.gear = true; P.throttle = 0.6;
+        this.catReady = true;
+      } else if (kind === 'deckRun' && C) {
+        const p = C.world(-C.cfg.beam * 0.12, 0, C.cfg.length * (C.cfg.type === 'stovl' ? 0.32 : 0.2));
+        P.pos.set(p.x, C.deckH + P.gearH, p.z); P.setAttitude(0, 0, 0); P.onGround = true; P.vel.copy(C.vel());
+        P.flaps = 0.5; P.gear = true; P.throttle = 0.5; P.holdBrake = true; this.deckRunReady = true;
+      } else if (kind === 'carrierApproach' && C) {
+        const d = o.dist || 4500;
+        const gp = C.glidePoint(d);
+        P.pos.copy(gp); if (C.cfg.type === 'stovl') { P.pos.y = 300; }
+        const tgt = C.glidePoint(0);
+        const dir = tgt.clone().sub(P.pos); const hd = (Math.atan2(dir.x, -dir.z) * 180 / Math.PI + 360) % 360;
+        const spd = C.cfg.type === 'stovl' ? 90 : P.ac.vs * 0.78 * 1.25 + 8;
+        P.gear = true; P.flaps = 1; P.hook = !!P.ac.hook; P.throttle = 0.45;
+        const gam = C.cfg.type === 'stovl' ? 0 : -3.5;
+        P.setAttitude(hd, this.trimAlpha(P, spd, P.pos.y) + gam, 0);
+        const h = hd * Math.PI / 180, g = gam * Math.PI / 180;
+        P.vel.set(Math.sin(h) * Math.cos(g) * spd, Math.sin(g) * spd, -Math.cos(h) * Math.cos(g) * spd).add(this.world.wind);
+      }
+    }
+
+    // angle of attack (deg) giving 1 g of lift at this speed
+    trimAlpha(P, V, alt) {
+      const sigma = Math.exp(-alt / 8500), vs = P.ac.vs * (1 - 0.22 * P.flaps);
+      return Math.min(P.alphaStall * 0.9, P.alphaStall * Math.pow(vs / V, 2) / sigma) * 180 / Math.PI;
+    }
+    snapCamera() { this.updateCamera(1, true); }
+    updateCamera(dt, snap) {
+      const P = this.plane, cam = this.camera, L = P.model.userData.length || 15;
+      if (this.camMode === 1) {
+        cam.position.copy(P.pos).addScaledVector(P.up, L * 0.08 + 0.6).addScaledVector(P.fwd, L * 0.28);
+        cam.quaternion.copy(P.quat);
+        P.model.visible = false;
+        return;
+      }
+      P.model.visible = true;
+      if (this.camMode === 2) {
+        // fly-by camera
+        if (!this.flyby || this.flyby.distanceTo(P.pos) > 900 || snap) this.flyby = P.pos.clone().addScaledVector(P.vel.lengthSq() > 4 ? P.vel.clone().normalize() : P.fwd, 500).add(new T.Vector3(40, 15, 0));
+        cam.position.copy(this.flyby); cam.lookAt(P.pos);
+        return;
+      }
+      const k = snap ? 1 : Math.min(1, dt * 4);
+      this.camQuat.slerp(P.quat, k);
+      const back = new T.Vector3(0, L * 0.28 + 2, L * 1.35 + 10).applyQuaternion(this.camQuat);
+      const want = P.pos.clone().add(back);
+      if (snap) this.camPos.copy(want); else this.camPos.lerp(want, Math.min(1, dt * 10));
+      const gh = this.world.groundHeight(this.camPos.x, this.camPos.z) + 2;
+      if (this.camPos.y < gh) this.camPos.y = gh;
+      cam.position.copy(this.camPos);
+      const look = P.pos.clone().addScaledVector(new T.Vector3(0, 1, 0).applyQuaternion(this.camQuat), L * 0.12);
+      cam.up.copy(new T.Vector3(0, 1, 0).applyQuaternion(this.camQuat));
+      cam.lookAt(look);
+    }
+
+    loop(now) {
+      if (!this.running) return;
+      requestAnimationFrame(this.loop);
+      let dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = now;
+      this.frame(dt);
+    }
+    // One simulation + render frame. `forced` lets tests inject input without the keyboard.
+    frame(dt, forced, noRender) {
+      const inp = forced || this.app.input.poll(dt);
+      if (!forced && this.app.input.action('pause') && !this.ended) { this.togglePause(); }
+      if (this.paused) { if (!noRender) this.renderer.render(this.world.scene, this.camera); return; }
+      if (!forced) this.handleActions(inp, dt);
+      const steps = this.timeScale > 1 ? this.timeScale * 2 : 2;
+      const sdt = dt * (this.timeScale) / steps;
+      const env = { wind: this.world.wind, surface: (x, z) => this.world.surfaceAt(x, z), carrier: this.world.carrier, fuelScale: this.opts.mission.fuelScale || 1 };
+      for (let i = 0; i < steps; i++) {
+        if (!this.ended || !this.plane.crashed) this.plane.step(sdt, inp, env);
+        if (this.world.carrier) this.world.carrier.update(sdt);
+      }
+      const gdt = dt * this.timeScale;
+      this.missionTime += gdt;
+      this.plane.syncModel(gdt, 0);
+      this.ais.forEach(a => { if (a.alive && a.update) a.update(gdt); if (a.alive) a.step(gdt); });
+      const allTargets = this.targets.concat(this.ais).concat([this.playerTarget()]);
+      this.weapons.update(gdt, allTargets, (t, kind, owner, at) => this.onHit(t, kind, owner, at));
+      if (inp.fire && this.ammo.gun > 0 && !this.plane.onGround && !this.ended) {
+        if (this.weapons.fireGun(this.plane, gdt)) { this.ammo.gun--; W.audio.gun(); this.metrics.shots++; if (this.ammo.gun % 4 === 0) this.app.input.rumble(0.35, 60); }
+      }
+      this.updateLock(gdt);
+      this.processEvents();
+      this.track(gdt, inp);
+      if (!this.ended) this.opts.mission.update(this.ctx, gdt);
+      if (!this.ended) this.cmdr.update(gdt);
+      if (this.plane.crashed && !this.ended) {
+        this.world.explosion(this.plane.pos.clone(), 2); W.audio.boom(); this.app.input.rumble(1, 900);
+        this.plane.model.visible = false;
+        this.ctx.fail('Crash: ' + this.plane.crashReason, true);
+      }
+      if (this.ended && !noRender) {
+        if (performance.now() - this.endAt > (this.plane.crashed ? 3500 : 2500) && !this.endShown) { this.endShown = true; this.showEnd(); }
+      }
+      if (noRender) { this.world.update(gdt, this.plane.pos, this.plane); return; }
+      W.audio.engine(this.plane.throttle, this.plane.ac.prop, this.plane.V, this.plane.ac.ab && this.plane.throttle > 0.86, !this.plane.crashed && this.plane.fuel > 0);
+      let warn = null;
+      if (!this.plane.onGround && !this.plane.crashed) {
+        const agl = this.plane.pos.y - this.world.groundHeight(this.plane.pos.x, this.plane.pos.z);
+        if (this.plane.stalled) warn = 'stall';
+        else if (agl < 150 && this.plane.vel.y < -12 && agl / -this.plane.vel.y < 4) warn = 'pullup';
+        else if (this.lockTarget && this.lockT >= 1.2) warn = 'lock';
+        else if (this.samWarning) warn = 'pullup';
+      }
+      W.audio.warning(warn);
+      this.world.update(gdt, this.camera.position, this.plane);
+      this.updateCamera(dt);
+      this.renderer.render(this.world.scene, this.camera);
+      this.weaponText = this.weaponStatus();
+      this.hud.draw(this, dt);
+    }
+
+    playerTarget() {
+      const P = this.plane;
+      return { alive: !P.crashed, pos: P.pos, radius: (P.model.userData.length || 15) * 0.45, isPlayer: true, vel: P.vel, self: P };
+    }
+
+    handleActions(inp, dt) {
+      const P = this.plane, I = this.app.input;
+      if (inp.throttle !== null && inp.throttle !== undefined) P.throttle = inp.throttle;
+      P.throttle = clamp(P.throttle + inp.throttleDelta * dt, 0, 1);
+      if (I.action('gear')) { if (P.onGround && !this.world.carrier) this.hud.message('Gear handle locked on the ground', W.HUDCOL.AMBER, 2); else if (!P.onGround) { P.gear = !P.gear; W.audio.clunk(); } }
+      if (I.action('flaps')) { P.flaps = P.flaps >= 1 ? 0 : P.flaps >= 0.5 ? 1 : 0.5; W.audio.blip(500, 0.1, 0.08); }
+      if (I.action('brake')) { P.brake = !P.brake; if (P.holdBrake && !this.catReady) P.holdBrake = false; }
+      if (I.action('hook') && P.ac.hook) P.hook = !P.hook;
+      this.flarePulse = (I.action('nozzle') && !P.ac.stovl) || I.action('lights');
+      if (I.action('nozzle') && P.ac.stovl) {
+        if (P.nozzleTarget < 0.5 && P.V > 80 && !P.onGround) this.hud.message('Slow below 155 kt before converting to hover', W.HUDCOL.AMBER, 3);
+        else { P.nozzleTarget = P.nozzleTarget > 0.5 ? 0 : 1; this.hud.message(P.nozzleTarget > 0.5 ? 'Hover mode: stick moves the jet, throttle 50% holds height' : 'Nozzles aft: wing-borne flight. Add power.', W.HUDCOL.CYAN, 4); }
+      }
+      if (I.action('camera')) { this.camMode = (this.camMode + 1) % 3; this.snapCamera(); }
+      if (I.action('timeUp')) { this.timeScale = Math.min(4, this.timeScale * 2); }
+      if (I.action('timeDown')) { this.timeScale = Math.max(1, this.timeScale / 2); }
+      if (I.action('weaponCycle')) { const opts = ['gun', 'aam', 'bomb'].filter(k => k === 'gun' ? this.ammo.gun > 0 : this.ammo[k === 'bomb' ? 'bombs' : 'aam'] > 0); const i = opts.indexOf(this.weaponSel); this.weaponSel = opts[(i + 1) % opts.length] || 'gun'; }
+      if (I.action('target')) this.cycleTarget();
+      if (I.action('launch')) {
+        if (this.catReady && P.onGround) {
+          if (P.throttle < 0.95) this.hud.message('Run the engines up to full power before the launch salute', W.HUDCOL.AMBER, 3);
+          else { this.catReady = false; P.launchCat(P.ac.vs * 1.25 + 8); W.audio.thump(); this.app.input.rumble(1, 1800); this.ctx.say('Shooter: launch!'); }
+        } else if (this.deckRunReady && P.onGround) { this.deckRunReady = false; P.holdBrake = false; this.ctx.say('Released. Ski jump ahead.'); }
+        else if (P.onGround && P.holdBrake) P.holdBrake = false;
+      }
+      if (I.action('weapon')) this.fireSelected();
+      if (I.action('drop') && this.ctx.onDrop) this.ctx.onDrop();
+      if (I.action('endMission') && this.ctx.canEndEarly) this.ctx.endEarly();
+    }
+
+    candidates() {
+      return this.ais.filter(a => a.alive && a.hostile).concat(this.targets.filter(t => t.alive && t.hostile !== false));
+    }
+    cycleTarget() {
+      const c = this.candidates();
+      if (!c.length) { this.lockTarget = null; return; }
+      const P = this.plane;
+      c.sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
+      this.targetIdx = (this.targetIdx + 1) % c.length;
+      this.lockTarget = c[this.targetIdx]; this.lockT = 0;
+    }
+    updateLock(dt) {
+      const P = this.plane;
+      if (this.lockTarget && !this.lockTarget.alive) { this.lockTarget = null; }
+      if (!this.lockTarget) {
+        // auto-designate the nearest target in front
+        let best = null, bd = 1e9;
+        this.candidates().forEach(t => { const d = t.pos.clone().sub(P.pos); const dist = d.length(); const ang = Math.acos(clamp(d.normalize().dot(P.fwd), -1, 1)); if (ang < 0.6 && dist < bd) { bd = dist; best = t; } });
+        this.lockTarget = best; this.lockT = 0;
+      }
+      const t = this.lockTarget;
+      this.markers.forEach(m => { m.locked = false; });
+      if (!t) { this.ccip = (this.weaponSel === 'bomb' && !P.onGround) ? this.weapons.predictImpact(P.pos, P.vel) : null; this.gunCue = null; return; }
+      const d = t.pos.clone().sub(P.pos), dist = d.length();
+      const ang = Math.acos(clamp(d.normalize().dot(P.fwd), -1, 1));
+      if (this.weaponSel === 'aam' && !t.ground && ang < 0.35 && dist < 9000 && dist > 300) this.lockT += dt; else this.lockT = Math.max(0, this.lockT - dt * 2);
+      if (t.marker) t.marker.locked = this.weaponSel === 'aam' ? this.lockT >= 1.2 : true;
+      // CCIP for bombs, gun cue for air targets
+      this.ccip = (this.weaponSel === 'bomb' && !P.onGround) ? this.weapons.predictImpact(P.pos, P.vel) : (this.weaponSel === 'gun' && t.ground && dist < 3000 ? this.weapons.predictImpact(P.pos, P.vel.clone().addScaledVector(P.fwd, 1000)) : null);
+      this.gunCue = (this.weaponSel === 'gun' && !t.ground && dist < 1500) ? t.pos.clone().addScaledVector(t.vel || new T.Vector3(), dist / 1000) : null;
+    }
+    fireSelected() {
+      const P = this.plane;
+      if (P.onGround || this.ended) return;
+      if (this.weaponSel === 'aam') {
+        if (this.ammo.aam <= 0) return this.hud.message('No missiles left', W.HUDCOL.AMBER, 2);
+        if (!this.lockTarget || this.lockT < 1.2) return this.hud.message('No lock. Keep the target in the seeker circle', W.HUDCOL.AMBER, 2);
+        this.ammo.aam--; this.weapons.fireMissile(P, this.lockTarget); this.metrics.shots++; this.app.input.rumble(0.5, 200); this.hideStore('aam'); this.ctx.say('Fox two!', false); W.audio.burst(0.8, 0.25, 600);
+      } else if (this.weaponSel === 'bomb') {
+        if (this.ammo.bombs <= 0) return this.hud.message('No bombs left', W.HUDCOL.AMBER, 2);
+        const tgt = this.lockTarget && this.lockTarget.ground ? this.lockTarget : null;
+        const guided = this.opts.ac.guided && tgt && P.pos.distanceTo(tgt.pos) < Math.max(4000, P.pos.y * 4 + P.V * 20);
+        this.ammo.bombs--; this.weapons.dropBomb(P, tgt, guided); this.metrics.shots++; this.app.input.rumble(0.3, 120); this.hideStore('bomb');
+        this.hud.message(guided ? 'Weapon away, guiding' : 'Bomb away', W.HUDCOL.CYAN, 2);
+        if (this.ctx.onBomb) this.ctx.onBomb(guided, tgt);
+      }
+    }
+    hideStore(kind) { const st = this.plane.model.userData.stores; if (!st) return; const m = st[kind].find(x => x.visible); if (m) m.visible = false; }
+    weaponStatus() {
+      const a = this.ammo, s = this.weaponSel, out = [];
+      if (a.gun > 0 || this.opts.ac.guns) out.push((s === 'gun' ? '▶ ' : '') + 'GUN ' + a.gun);
+      if (this.opts.ac.aam) out.push((s === 'aam' ? '▶ ' : '') + 'AAM ' + a.aam + (s === 'aam' && this.lockT >= 1.2 ? '  LOCK' : ''));
+      if (this.opts.ac.bombs) out.push((s === 'bomb' ? '▶ ' : '') + (this.opts.ac.guided ? 'GBU ' : 'BOMB ') + a.bombs);
+      return out;
+    }
+    onHit(t, kind, owner, at) {
+      if (t.isPlayer) {
+        if (!this.ctx.simulatedWeapons) this.plane.health -= kind === 'gun' ? 2.5 : 60;
+        if (this.ctx.onPlayerHit) this.ctx.onPlayerHit(kind, owner);
+        if (!this.ctx.simulatedWeapons) { this.cmdr.say('hit', kind === 'gun' ? 'You are taking hits! Break, break!' : 'You are hit!', 6, 3); W.app.input.rumble && W.app.input.rumble(0.8, 250); }
+        if (this.plane.health <= 0 && !this.ctx.simulatedWeapons) { this.plane.crash('Shot down'); }
+        return;
+      }
+      if (owner === this.plane) this.metrics.hits++;
+      const dmg = kind === 'gun' ? (t.ground ? 12 : 9) : 100;
+      if (this.ctx.simulatedWeapons && !t.ground) { t.simHits = (t.simHits || 0) + dmg; if (this.ctx.onSimHit) this.ctx.onSimHit(t, kind); return; }
+      if (t.friendly && owner === this.plane && kind === 'gun') { this.ctx.friendlyFire = (this.ctx.friendlyFire || 0) + 1; if (this.ctx.friendlyFire % 15 === 1) this.ctx.say('Check fire! Check fire! You are shooting at me!', true, 'wing'); }
+      t.health = (t.health === undefined ? 100 : t.health) - dmg;
+      if (t.health <= 0 && t.alive) {
+        t.alive = false;
+        this.world.explosion(t.pos.clone(), t.ground ? 1.2 : 1.5); W.audio.boom();
+        if (t.model) t.model.visible = false; if (t.mesh) t.mesh.visible = false;
+        if (t.marker) t.marker.hidden = true;
+        if (t.friendly) { if (this.ctx.onWingmanLost) this.ctx.onWingmanLost(t); return; }
+        if (owner === this.plane) this.metrics.kills++;
+        if (owner && owner.isWingman) { owner.kills = (owner.kills || 0) + 1; this.ctx.say(pickW(['Splash one for ' + owner.callsign + '!', owner.callsign + ', target destroyed.', owner.callsign + ', good hits.']), true, 'wing'); }
+        if (this.ctx.onKill) this.ctx.onKill(t, kind, owner);
+      } else if (Math.random() < 0.3) this.world.puff(at, 0x555555, 2, 1);
+    }
+
+    processEvents() {
+      const P = this.plane, M = this.metrics;
+      while (P.events.length) {
+        const e = P.events.shift();
+        if (e.type === 'touchdown') {
+          const td = e.info;
+          if (td.sink > (P.ac.hook ? 6.5 : 3.2)) { M.quirks.hardLand++; this.hud.message('Hard landing: ' + td.sink.toFixed(1) + ' m/s sink', W.HUDCOL.AMBER, 3); }
+          if (td.bolter) { M.quirks.bolter++; this.ctx.say('Bolter, bolter, bolter! Power up and go around.'); }
+          if (td.wire) { this.ctx.say('Trap! ' + td.wire + ' wire.'); W.audio.thump(); }
+          if (this.ctx.onTouchdown) this.ctx.onTouchdown(td);
+          W.audio.screech(); this.cmdr.touchdown(td); this.app.input.rumble(Math.min(1, 0.25 + td.sink * 0.15), 220);
+        } else if (e.type === 'liftoff' && this.ctx.onLiftoff) this.ctx.onLiftoff();
+        else if (e.type === 'leftDeck' && this.ctx.onLeftDeck) this.ctx.onLeftDeck();
+        else if (e.type === 'catEnd' && this.ctx.onLaunched) this.ctx.onLaunched();
+      }
+    }
+
+    track(dt, inp) {
+      const P = this.plane, M = this.metrics, t = this.missionTime;
+      if (P.crashed || this.ended) return;
+      M.time += dt;
+      if (!P.onGround) {
+        M.jerk += Math.abs(inp.pitch - M.lastIn.pitch) + Math.abs(inp.roll - M.lastIn.roll);
+        const dG = Math.abs(P.gLoad - M.lastG) / Math.max(dt, 1e-3);
+        if (dG > 7) M.gOnset += dt;
+        M.gSum += Math.abs(P.gLoad - 1) * dt;
+        M.spdSum += clamp(P.V / P.ac.vmax, 0, 1.3) * dt;
+        if (P.throttle > 0.9) M.hiThrottle += dt;
+        // quirks
+        const agl = P.pos.y - this.world.groundHeight(P.pos.x, P.pos.z);
+        const nearField = Math.abs(P.pos.x) < 800 && Math.abs(P.pos.z) < 4500;
+        const nearShip = this.world.carrier && P.pos.distanceTo(this.world.carrier.pos) < 3000;
+        const floor = this.ctx.lowFloor !== undefined ? this.ctx.lowFloor : 60;
+        if (agl < floor && !nearField && !nearShip && P.pos.y > 1) { if (t - M.lowT > 8) { M.quirks.lowFly++; this.hud.message('Below the training floor', W.HUDCOL.AMBER, 2); } M.lowT = t; }
+        if (P.stalled && P.V > 10) { if (t - M.stallT > 5) M.quirks.stall++; M.stallT = t; }
+        if (P.gLoad > P.ac.g + 0.25 && !P.fbw) { if (t - M.ogT > 5) { M.quirks.overG++; P.health -= 3; this.hud.message('OVER-G: airframe limit is ' + P.ac.g + ' G', W.HUDCOL.RED, 3); } M.ogT = t; }
+        const vlim = P.ac.vmax * 1.02 * Math.pow(Math.exp(-P.pos.y / 8500), -0.3);
+        if (P.V > vlim) { if (t - M.osT > 8) M.quirks.overspeed++; M.osT = t; }
+      }
+      M.lastIn.pitch = inp.pitch; M.lastIn.roll = inp.roll; M.lastG = P.gLoad;
+      this.markers = this.ctx.markers;
+      this.objectives = this.ctx.objectives;
+      this.missionTitle = this.ctx.title;
+      this.threats = this.ctx.threats;
+      this.station = this.ctx.station; this.ball = this.ctx.ball; this.samWarning = this.ctx.samWarning;
+      this.mapRange = this.ctx.mapRange; this.stealthFactor = this.ctx.stealthFactor;
+      this.controlsHint = this.ctx.hint && this.app.input.device === 'gamepad' ? 'L-stick fly · R-stick rudder · RT/LT throttle · Y gear · X flaps · LB brakes' : this.ctx.hint;
+    }
+
+    togglePause() {
+      this.paused = !this.paused;
+      W.audio.stopAll();
+      this.app.ui.pauseMenu(this.paused, this);
+    }
+    computeResult(passedFlag, reason) {
+      const M = this.metrics, P = this.plane, ctx = this.ctx;
+      const time = Math.max(1, M.time);
+      const jerkRate = M.jerk / time;
+      let smooth = clamp(100 - (jerkRate - 0.35) * 32 - M.gOnset * 6 - M.quirks.hardLand * 6, 15, 100);
+      const aggr = clamp((M.hiThrottle / time) * 55 + (M.gSum / time) / Math.max(1, P.ac.g - 1) * 140 + (M.spdSum / time) * 25 + (ctx.aggrBonus || 0), 0, 100);
+      const prec = M.prec.length ? M.prec.reduce((s, p) => s + p.v * p.w, 0) / M.prec.reduce((s, p) => s + p.w, 0) : 70;
+      if (!ctx.landed && P.fuel < 0.1 && !P.crashed) { /* fuel checked on landing */ }
+      if (ctx.landed && P.fuel < 0.1) M.quirks.bingo++;
+      if (P.crashed) M.quirks.crash++;
+      const q = M.quirks;
+      let safety = 100 - q.lowFly * 6 - q.overG * 8 - q.stall * 5 - q.hardLand * 6 - q.bolter * 3 - q.overspeed * 3 - q.bingo * 6;
+      if (P.crashed) safety = 0;
+      safety = clamp(safety, 0, 100);
+      const obj = clamp(ctx.objScore, 0, 100);
+      let score = obj * 0.45 + prec * 0.35 + safety * 0.2;
+      if (P.crashed) score = Math.min(score, 15);
+      score = Math.round(clamp(score, 0, 100));
+      const pass = this.app.settings.difficulty === 'realistic' ? 66 : 60;
+      const passed = passedFlag && score >= pass && !P.crashed;
+      return {
+        passed, score, reason, objective: Math.round(obj), precision: Math.round(prec), smoothness: Math.round(smooth), aggression: Math.round(aggr), safety: Math.round(safety),
+        quirks: Object.assign({}, q), notes: ctx.notes.slice(), flightTime: M.time, kills: M.kills, hits: M.hits, shots: M.shots, crashed: P.crashed, aborted: false, passMark: pass, extra: ctx.extra || {}
+      };
+    }
+    finish(passedFlag, reason) {
+      if (this.ended) return;
+      this.ended = true; this.endAt = performance.now(); this.endShown = false;
+      this.result = this.computeResult(passedFlag, reason);
+    }
+    showEnd() { this.app.ui.flightEnd(this.result, () => this.stop(this.result)); }
+    abort() {
+      const r = this.computeResult(false, 'Sortie aborted');
+      r.aborted = true;
+      this.stop(r);
+    }
+    stop(result) {
+      this.running = false; this.paused = false;
+      this.app.input.active = false;
+      W.audio.stopAll();
+      this.weapons.clear();
+      this.world.dispose();
+      this.world = null;
+      this.renderer.renderLists.dispose();
+      document.getElementById('flight').classList.add('hidden');
+      const cb = this.opts.onEnd; this.opts = null;
+      if (cb) cb(result);
+    }
+  }
+  W.Flight = Flight;
+})();
