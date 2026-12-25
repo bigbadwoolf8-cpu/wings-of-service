@@ -43,13 +43,27 @@
     get up() { return new T.Vector3(0, 1, 0).applyQuaternion(this.quat); }
     get right() { return new T.Vector3(1, 0, 0).applyQuaternion(this.quat); }
     get alt() { return this.pos.y; }
-    heading() { const f = this.fwd; let h = Math.atan2(f.x, -f.z) * R2D; return (h + 360) % 360; }
+    // Attitude read-outs computed from the quaternion. Near the vertical the nose direction has no
+    // horizontal component, so the heading is taken from the nose blended with the belly/back
+    // direction (fwd - fwd.y * up). That stays defined through loops and vertical climbs.
+    headingVec() {
+      const f = this.fwd, u = this.up;
+      const h = new T.Vector3(f.x - f.y * u.x, 0, f.z - f.y * u.z);
+      if (h.lengthSq() < 1e-10) h.set(-u.x * Math.sign(f.y || 1), 0, -u.z * Math.sign(f.y || 1));
+      return h.normalize();
+    }
+    heading() { const h = this.headingVec(); return (Math.atan2(h.x, -h.z) * R2D + 360) % 360; }
     pitchDeg() { return Math.asin(clamp(this.fwd.y, -1, 1)) * R2D; }
     rollDeg() {
-      const f = this.fwd, u = this.up;
-      const rightH = new T.Vector3(-f.z, 0, f.x).normalize();
+      const f = this.fwd, u = this.up, hv = this.headingVec();
+      const rightH = new T.Vector3(-hv.z, 0, hv.x);
       const upRef = new T.Vector3().crossVectors(rightH, f).normalize();
       return Math.atan2(u.dot(rightH), u.dot(upRef)) * R2D;
+    }
+    integrateRates(dt) {
+      const w = this.w, ang = w.length() * dt;
+      if (ang > 1e-9) { const s = Math.sin(ang / 2) / (w.length()); tmpQ.set(w.x * s, w.y * s, w.z * s, Math.cos(ang / 2)); this.quat.multiply(tmpQ); }
+      this.quat.normalize();
     }
     setAttitude(hdgDeg, pitchDeg, rollDeg) {
       const e = new T.Euler(pitchDeg * D2R, -hdgDeg * D2R, -(rollDeg || 0) * D2R, 'YXZ');
@@ -138,8 +152,10 @@
       const target = new T.Vector3(qc, -rc, -pc);
       const k = Math.min(1, dt / (hover ? 0.3 : this.tau));
       this.w.lerp(target, k);
-      const ang = this.w.length() * dt;
-      if (ang > 1e-7) { tmpQ.setFromAxisAngle(this.w.clone().normalize(), ang); this.quat.multiply(tmpQ).normalize(); }
+      // Body-axis angular velocity w = (pitch, yaw, roll rates in the aircraft frame) applied as
+      // q <- q * exp(w dt / 2): rotation about the body axes, never through Euler angles, so loops
+      // and vertical flight have no gimbal lock. The quaternion is renormalised every step.
+      this.integrateRates(dt);
       // hover auto-level helper when no input
       if (hover && Math.abs(inp.roll) < 0.05) { const r = this.rollDeg(); tmpQ.setFromAxisAngle(new T.Vector3(0, 0, 1), r * D2R * dt * 1.2); this.quat.multiply(tmpQ); }
 
@@ -297,7 +313,10 @@
       m.position.copy(this.pos); m.quaternion.copy(this.quat);
       if (m.userData.gear) m.userData.gear.visible = this.gear;
       if (m.userData.hook) m.userData.hook.visible = this.hook;
-      if (m.userData.flames) m.userData.flames.forEach(f => { f.visible = this.ac.ab && this.throttle > 0.86 && this.fuel > 0; f.scale.z = 0.7 + Math.random() * 0.5; });
+      // afterburner plume: stage 0..1 above 85% throttle, only on aircraft that have reheat
+      const ab = this.ac.ab && this.fuel > 0 && !this.crashed ? W.clamp((this.throttle - 0.85) / 0.15, 0, 1) : 0;
+      this.abStage = (this.abStage || 0) + (ab - (this.abStage || 0)) * Math.min(1, (dt || 0.016) * (ab > (this.abStage || 0) ? 6 : 10));
+      if (m.userData.flames) m.userData.flames.forEach(f => { f.visible = this.abStage > 0.02; if (W.setPlume) W.setPlume(f, this.abStage, this.mach, this.pos.y); });
       if (m.userData.props) m.userData.props.forEach(p => { p.rotation.z += dt * (8 + this.throttle * 50); });
     }
   }
@@ -313,9 +332,10 @@
       this.model.userData.gear && (this.model.userData.gear.visible = false);
       this.state = 'cruise'; this.timer = 0; this.fireCooldown = 0; this.isAI = true;
     }
-    get fwd() { const h = this.hdg * D2R, p = this.pitch * D2R; return new T.Vector3(Math.sin(h) * Math.cos(p), Math.sin(p), -Math.cos(h) * Math.cos(p)); }
+    get fwd() { if (this.attQ) return new T.Vector3(0, 0, -1).applyQuaternion(this.attQ); const h = this.hdg * D2R, p = this.pitch * D2R; return new T.Vector3(Math.sin(h) * Math.cos(p), Math.sin(p), -Math.cos(h) * Math.cos(p)); }
     get vel() { return this.fwd.multiplyScalar(this.speed); }
     flyToward(target, speed, dt, maxTurn) {
+      this.attQ = null;
       const d = target.clone().sub(this.pos);
       const wantH = (Math.atan2(d.x, -d.z) * R2D + 360) % 360;
       let dh = ((wantH - this.hdg + 540) % 360) - 180;
@@ -332,7 +352,8 @@
     step(dt) { this.pos.addScaledVector(this.fwd, this.speed * dt); this.sync(); }
     sync() {
       this.model.position.copy(this.pos);
-      this.model.quaternion.setFromEuler(new T.Euler(this.pitch * D2R, -this.hdg * D2R, -this.bank * D2R, 'YXZ'));
+      if (this.attQ) this.model.quaternion.copy(this.attQ);
+      else this.model.quaternion.setFromEuler(new T.Euler(this.pitch * D2R, -this.hdg * D2R, -this.bank * D2R, 'YXZ'));
       if (this.model.userData.props) this.model.userData.props.forEach(p => { p.rotation.z += 0.8; });
     }
     remove(scene) { scene.remove(this.model); }

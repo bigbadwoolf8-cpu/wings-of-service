@@ -9,7 +9,7 @@
     joy: { roll: 0, pitch: 1, throttle: 2, yaw: 5, invRoll: false, invPitch: false, invThrottle: true, invYaw: false, fire: 0, weapon: 1, gear: 2, flaps: 3, brake: 4, hook: 5 },
     pad: { fire: 0, weapon: 1, flaps: 2, gear: 3, brake: 4, hook: 5, camera: 8, pause: 9, weaponCycle: 10, wingCycle: 11, launch: 12, nozzle: 13, target: 14, drop: 15, lights: -1 },
     rumble: true, invertPadPitch: false,
-    volume: 1.0, voice: true, quality: 'medium', units: 'imperial', difficulty: 'standard', fov: 65
+    volume: 1.0, voice: true, quality: 'medium', godRays: 'low', timeOfDay: 'auto', weather: 'auto', units: 'imperial', difficulty: 'standard', fov: 65
   };
   W.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 
@@ -45,7 +45,7 @@
     poll(dt) {
       const s = this.settings, st = this.state, k = this.keys;
       const actions = new Set();
-      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm' };
+      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm' };
       this.pressed.forEach(c => { if (mapKey[c]) actions.add(mapKey[c]); });
       if (this.pressed.has('Mouse2')) actions.add('weapon');
       // keyboard axes with smoothing

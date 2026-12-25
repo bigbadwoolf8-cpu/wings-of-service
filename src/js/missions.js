@@ -950,7 +950,7 @@
         const spd = clamp(P.V + along * 0.15, w.ac.vs * 1.3, spdMax);
         if (w.pos.distanceTo(st) < 60) {
           // close: slide into position and mirror the leader's attitude
-          w.pos.lerp(st, Math.min(1, dt * 0.8)); w.hdg = P.heading(); w.pitch = P.pitchDeg(); w.bank = P.rollDeg(); w.speed = P.V;
+          w.pos.lerp(st, Math.min(1, dt * 0.8)); w.hdg = P.heading(); w.pitch = P.pitchDeg(); w.bank = P.rollDeg(); w.attQ = (w.attQ || new T.Quaternion()).copy(P.quat); w.speed = P.V;
           w.pos.addScaledVector(w.fwd, -w.speed * dt); // step() will move it forward again
         } else w.flyToward(ahead, spd, dt);
         if (P.onGround && ctx.landed) { w.flyToward(w.pos.clone().add(new T.Vector3(0, 300, -3000)), spdMax, dt); }
@@ -1166,7 +1166,7 @@
           const L = P.model.userData.length || 40;
           const contact = new T.Vector3(0, -L * 0.25 - 6, L * 0.5 + 30).applyQuaternion(P.quat).add(P.pos);
           if (r.phase === 0) { r.flyToward(contact, P.V + 8, dt, 6); if (r.pos.distanceTo(contact) < 30) { r.phase = 1; r.t = 0; ctx.say('Receiver in contact.'); } }
-          else if (r.phase === 1) { r.pos.lerp(contact, Math.min(1, dt * 2)); r.hdg = P.heading(); r.pitch = P.pitchDeg(); r.bank = P.rollDeg(); r.speed = P.V; if (Math.abs(P.rollDeg()) > 35 || Math.abs(P.vel.y) > 8) { r.phase = 0; ctx.say('Receiver disconnect! Steady, please.'); ctx.prec(30, 1); } if (r.t > 25) { r.phase = 2; S.served++; ctx.objScore += 70 / 4; ctx.o2.text = 'Refuel 4 receivers (' + S.served + '/4)'; ctx.prec(95, 1); } }
+          else if (r.phase === 1) { r.pos.lerp(contact, Math.min(1, dt * 2)); r.hdg = P.heading(); r.pitch = P.pitchDeg(); r.bank = P.rollDeg(); r.attQ = (r.attQ || new T.Quaternion()).copy(P.quat); r.speed = P.V; if (Math.abs(P.rollDeg()) > 35 || Math.abs(P.vel.y) > 8) { r.phase = 0; ctx.say('Receiver disconnect! Steady, please.'); ctx.prec(30, 1); } if (r.t > 25) { r.phase = 2; S.served++; ctx.objScore += 70 / 4; ctx.o2.text = 'Refuel 4 receivers (' + S.served + '/4)'; ctx.prec(95, 1); } }
           else { r.flyToward(r.pos.clone().add(new T.Vector3(3000, 500, 0)), P.V + 40, dt, 6); if (r.pos.distanceTo(P.pos) > 4000) { r.alive = false; r.remove(ctx.world.scene); if (r.marker) r.marker.hidden = true; S.recv = null; } }
           if (S.served >= 4) { ctx.o2.done = true; ctx.canEndEarly = true; ctx.say('All receivers serviced. RTB.'); }
         }

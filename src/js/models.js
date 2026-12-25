@@ -215,9 +215,8 @@
 
   function flame(grp, x, y, z, r) {
     const fg = new T.Group();
-    const mk = (rr, l, col, op) => { const g = new T.ConeGeometry(rr, l, 16, 1, true); g.rotateX(-Math.PI / 2); g.translate(0, 0, l / 2); return new T.Mesh(g, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); };
-    fg.add(mk(r, r * 7, 0xff8a2a, 0.55), mk(r * 0.7, r * 4.5, 0xffd27a, 0.6), mk(r * 0.4, r * 2.5, 0x9fc4ff, 0.7));
-    fg.position.set(x, y, z); fg.visible = false;
+    fg.add(W.makePlume ? W.makePlume(r) : new T.Group());
+    fg.position.set(x, y, z); fg.visible = false; fg.userData.r = r;
     nozzle(grp, x, y, z - r * 0.8, r * 1.15, r * 1.9);
     grp.userData.flames = grp.userData.flames || [];
     grp.userData.flames.push(fg);
@@ -671,6 +670,18 @@
       [d.r, d.l].forEach((m, i) => { const p = new T.Mesh(new T.PlaneGeometry(size, size), insignia(ins)); p.rotation.x = -Math.PI / 2; p.position.set((i ? -1 : 1) * (d.offset + d.half * frac), y, d.sweep * frac + chord * 0.45); m.add(p); });
     }
     addStores(grp, ac); addLights(grp); addPitot(grp, ac);
+    // wingtip positions (vortex trails) and the vapour-cone station
+    grp.updateMatrixWorld(true);
+    if (B.mainWing) {
+      const d = B.mainWing.userData, tipX = d.offset + d.half * Math.cos(d.dih), tipY = d.half * Math.sin(d.dih), tipZ = d.sweep + d.tip * 0.75;
+      grp.userData.tips = [new T.Vector3(tipX, tipY, tipZ), new T.Vector3(-tipX, tipY, tipZ)].map(v => B.mainWing.localToWorld(v));
+      const root = B.mainWing.localToWorld(new T.Vector3(0, 0, d.root * 0.35));
+      grp.userData.vapor = { z: root.z, y: root.y, r: Math.max(d.half * 0.75, (B.fuselage ? B.fuselage.r : 1) * 2.2) };
+    } else {
+      const bb = new T.Box3().setFromObject(grp), sx = (grp.userData.span || (bb.max.x - bb.min.x)) / 2;
+      grp.userData.tips = [new T.Vector3(sx * 0.97, 0, bb.max.z * 0.3), new T.Vector3(-sx * 0.97, 0, bb.max.z * 0.3)];
+      grp.userData.vapor = { z: (bb.min.z + bb.max.z) * 0.5, y: 0, r: sx * 0.6 };
+    }
     grp.traverse(o => { if (o.isMesh && o.material && !o.material.transparent && !o.material.isMeshBasicMaterial) { o.castShadow = true; o.receiveShadow = true; } });
     curCamo = null;
     return grp;

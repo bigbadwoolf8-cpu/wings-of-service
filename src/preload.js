@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('wosAPI', {
   save: (key, text) => ipcRenderer.invoke('wos-save', key, text),
   load: key => ipcRenderer.invoke('wos-load', key),
   remove: key => ipcRenderer.invoke('wos-remove', key),
+  asset: name => ipcRenderer.invoke('wos-asset', name),
   quit: () => ipcRenderer.invoke('wos-quit'),
   toggleFullscreen: () => ipcRenderer.invoke('wos-fullscreen'),
 });

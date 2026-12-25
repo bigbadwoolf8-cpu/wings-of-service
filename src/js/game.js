@@ -11,10 +11,12 @@
     constructor(app) {
       this.app = app;
       this.canvas = document.getElementById('gl');
-      this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+      this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
       this.renderer.setPixelRatio(1);
+      this.renderer.toneMapping = T.NoToneMapping;
+      this.post = new W.Post(this.renderer);
       this.hud = new W.HUD(document.getElementById('hud'));
-      this.camera = new T.PerspectiveCamera(65, 1, 1, 120000);
+      this.camera = new T.PerspectiveCamera(65, 1, 0.5, 2.5e6);
       this.running = false; this.paused = false;
       window.addEventListener('resize', () => this.resize());
       this.resize();
@@ -23,6 +25,7 @@
     resize() {
       const w = window.innerWidth, h = window.innerHeight;
       this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      this.post.setSize(w, h, this.settings && this.settings.quality === 'low' ? 0 : 4);
     }
 
     // opts: { ac, insignia, mission (def), params, branch, nation, onEnd }
@@ -34,7 +37,11 @@
       const night = !!(opts.mission.night || (opts.params && opts.params.night));
       const shadows = S.quality !== 'low';
       this.renderer.shadowMap.enabled = shadows; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
-      this.world = new W.World(this.renderer, { night, quality: S.quality });
+      const env = W.sortieEnvironment(opts, S);
+      this.envInfo = env;
+      if (this.world) { this.world.dispose(); this.world = null; }
+      this.world = new W.World(this.renderer, { night, quality: S.quality, hours: env.hours, weather: env.weather, timeFlow: 1 });
+      this.resize();
       if (opts.mission.carrier && opts.branch.carrier) this.world.addCarrier(opts.branch.carrier);
       if (opts.mission.fclp) this.world.addFCLPBox();
       // parked aircraft at home field
@@ -61,7 +68,7 @@
       ['onTouchdown', 'onKill', 'onLiftoff', 'onLeftDeck', 'onLaunched', 'onSimHit', 'onPlayerHit', 'onBomb'].forEach(k => {
         if (typeof opts.mission[k] === 'function') ctx[k] = (...a) => opts.mission[k](ctx, ...a);
       });
-      this.world.terrain.update(this.plane.pos.x, this.plane.pos.z, true);
+      this.world.prepare(this.plane.pos);
       if (this.lastShadows !== shadows) { this.world.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); this.lastShadows = shadows; }
       this.plane.syncModel(0, 0);
       this.snapCamera();
@@ -157,7 +164,7 @@
     frame(dt, forced, noRender) {
       const inp = forced || this.app.input.poll(dt);
       if (!forced && this.app.input.action('pause') && !this.ended) { this.togglePause(); }
-      if (this.paused) { if (!noRender) this.renderer.render(this.world.scene, this.camera); return; }
+      if (this.paused) { if (!noRender) this.draw(); return; }
       if (!forced) this.handleActions(inp, dt);
       const steps = this.timeScale > 1 ? this.timeScale * 2 : 2;
       const sdt = dt * (this.timeScale) / steps;
@@ -201,11 +208,13 @@
       W.audio.warning(warn);
       this.world.update(gdt, this.camera.position, this.plane);
       this.updateCamera(dt);
-      this.renderer.render(this.world.scene, this.camera);
+      if (W.FX) W.FX.update(this, gdt);
+      this.draw();
       this.weaponText = this.weaponStatus();
       this.hud.draw(this, dt);
     }
 
+    draw() { this.camera.updateMatrixWorld(); this.post.render(this.world.scene, this.camera, this.world.atm, this.settings.godRays || 'low'); }
     playerTarget() {
       const P = this.plane;
       return { alive: !P.crashed, pos: P.pos, radius: (P.model.userData.length || 15) * 0.45, isPlayer: true, vel: P.vel, self: P };
@@ -237,6 +246,8 @@
         else if (P.onGround && P.holdBrake) P.holdBrake = false;
       }
       if (I.action('weapon')) this.fireSelected();
+      if (I.action('clockFwd') || I.action('clockBack')) { const w = this.world; w.setTime(w.atm.hours + (I.action('clockFwd') ? 0.5 : -0.5)); const hh = Math.floor(w.atm.hours), mm = Math.floor((w.atm.hours - hh) * 60); this.hud.message('Local time ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), W.HUDCOL.CYAN, 2); }
+      if (I.action('weatherCycle')) { const keys = Object.keys(W.WEATHER), w = this.world, k = keys[(keys.indexOf(w.atm.weatherKey) + 1) % keys.length]; w.setWeather(k); this.hud.message('Weather: ' + W.WEATHER[k].name, W.HUDCOL.CYAN, 2); }
       if (I.action('drop') && this.ctx.onDrop) this.ctx.onDrop();
       if (I.action('endMission') && this.ctx.canEndEarly) this.ctx.endEarly();
     }

@@ -1,0 +1,363 @@
+// Terrain: baked eroded heightmaps (see build/bake/terrain.c), CPU height sampling for physics,
+// and the GPU renderer: geometry clipmaps with height morphing, splat texturing
+// (grass / rock / sand / snow by slope and altitude, triplanar cliffs, anti-tiling) and water.
+'use strict';
+(function () {
+  const W = window.WOS;
+  const T = THREE;
+  const TD = W.TERRAIN_DATA = { ready: false };
+
+  // ---------------- data loading ----------------
+  W.loadTerrain = async function () {
+    if (TD.ready) return;
+    const buf = await window.wosAPI.asset('terrain.bin.gz');
+    const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const L = dv.getUint32(4, true);
+    const hdr = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + L)));
+    let off = 8 + L; off += (16 - off % 16) % 16;
+    const take = n => { const a = u8.slice(off, off + n); off += n; off += (16 - n % 16) % 16; return a; };
+    const decodeH = (bytes, n) => { const v = new Uint16Array(bytes.buffer, 0, n * n), f = new Float32Array(n * n); for (let i = 0; i < f.length; i++) f[i] = v[i] * hdr.hScale - hdr.hOffset; return f; };
+    const C = hdr.cont, R = hdr.region;
+    TD.cont = Object.assign({}, C, { h: decodeH(take(C.n * C.n * 2), C.n) }); TD.cont.info = take(C.n * C.n * 4);
+    TD.region = Object.assign({}, R, { h: decodeH(take(R.n * R.n * 2), R.n) }); TD.region.info = take(R.n * R.n * 4);
+    TD.detail = take(hdr.detail.n * hdr.detail.n * 4); TD.detailN = hdr.detail.n;
+    TD.materials = take(hdr.material.n * hdr.material.n * 4 * 4); TD.matN = hdr.material.n;
+    TD.ready = true;
+  };
+
+  // ---------------- CPU sampling (mirrors the vertex shader exactly) ----------------
+  const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  W.smooth = smooth;
+  const FIELD_ELEV = 40;
+  W.FIELD_ELEV = FIELD_ELEV;
+  W.RUNWAY = { x: 0, z: 0, len: 3000, width: 45, elev: FIELD_ELEV, south: 1500, north: -1500 };
+  W.RANGE = { x: -7000, z: -11000, elev: 60 };
+  W.COAST_X = 16500;
+  const FLATS = [{ x: 0, z: 0, hx: 420, hz: 2300, blend: 2000 }, { x: -7000, z: -11000, hx: 1200, hz: 1200, blend: 1500 }];
+  function bil(h, n, fx, fz) {
+    fx = Math.min(Math.max(fx, 0), n - 1.001); fz = Math.min(Math.max(fz, 0), n - 1.001);
+    const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, i = iz * n + ix;
+    const a = h[i], b = h[i + 1], c = h[i + n], d = h[i + n + 1];
+    return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+  }
+  function detailR(fx, fz) { // bilinear of the detail tile's R channel (wraps), in [-0.5, 0.5]
+    const N = TD.detailN, d = TD.detail, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+    const x0 = ix & (N - 1), x1 = (ix + 1) & (N - 1), z0 = iz & (N - 1), z1 = (iz + 1) & (N - 1);
+    const a = d[(z0 * N + x0) * 4], b = d[(z0 * N + x1) * 4], c = d[(z1 * N + x0) * 4], e = d[(z1 * N + x1) * 4];
+    return ((a + (b - a) * u) * (1 - v) + (c + (e - c) * u) * v) / 255 - 0.5;
+  }
+  function detailA(fx, fz) {
+    const N = TD.detailN, d = TD.detail, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+    const x0 = ix & (N - 1), x1 = (ix + 1) & (N - 1), z0 = iz & (N - 1), z1 = (iz + 1) & (N - 1);
+    const a = d[(z0 * N + x0) * 4 + 3], b = d[(z0 * N + x1) * 4 + 3], c = d[(z1 * N + x0) * 4 + 3], e = d[(z1 * N + x1) * 4 + 3];
+    return ((a + (b - a) * u) * (1 - v) + (c + (e - c) * u) * v) / 255;
+  }
+  W.flatMask = function (x, z) {
+    let m = 1;
+    for (let i = 0; i < FLATS.length; i++) { const F = FLATS[i], dx = Math.max(0, Math.abs(x - F.x) - F.hx), dz = Math.max(0, Math.abs(z - F.z) - F.hz); m *= smooth(0, F.blend, Math.hypot(dx, dz)); }
+    return m;
+  };
+  // base height (eroded maps) and the regional blend weight
+  function baseHeight(x, z, out) {
+    const C = TD.cont, R = TD.region;
+    const hc = bil(C.h, C.n, (x - C.ox) / C.cell, (z - C.oz) / C.cell);
+    const rx = (x - R.ox) / R.cell, rz = (z - R.oz) / R.cell;
+    let w = 0, h = hc;
+    if (rx > 0 && rz > 0 && rx < R.n - 1 && rz < R.n - 1) {
+      w = smooth(0, 2000, Math.min(rx, rz, R.n - 1 - rx, R.n - 1 - rz) * R.cell);
+      if (w > 0) h = hc + (bil(R.h, R.n, rx, rz) - hc) * w;
+    }
+    if (out) out.w = w;
+    return h;
+  }
+  const tmpO = { w: 0 };
+  W.terrainHeight = function (x, z) {
+    if (!TD.ready) return 0;
+    const hb = baseHeight(x, z, tmpO);
+    const fm = W.flatMask(x, z);
+    const a1 = (3 + 7 * smooth(40, 1200, hb)) * fm;
+    const a2 = 60 * (1 - tmpO.w) * smooth(0, 300, hb);
+    let h = hb + a1 * detailR(x * 0.5, z * 0.5);
+    if (a2 > 0) h += a2 * detailR((0.8 * x + 0.6 * z) / 23, (-0.6 * x + 0.8 * z) / 23);
+    return h;
+  };
+  W.forestAt = (x, z) => TD.ready ? detailA(x / 9, z / 9) + (detailA((0.8 * x + 0.6 * z) / 111, (-0.6 * x + 0.8 * z) / 111) - 0.5) * 0.5 : 0;
+  W.terrainSlope = function (x, z) { const e = 6, h = W.terrainHeight(x, z); return (Math.abs(W.terrainHeight(x + e, z) - h) + Math.abs(W.terrainHeight(x, z + e) - h)) / e; };
+
+  // ---------------- GPU textures ----------------
+  let tex = null;
+  function textures() {
+    if (tex) return tex;
+    const mkH = (g) => { const t = new T.DataTexture(g.h, g.n, g.n, T.RedFormat, T.FloatType); t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t; };
+    const mkI = (g) => { const t = new T.DataTexture(g.info, g.n, g.n, T.RGBAFormat, T.UnsignedByteType); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
+    const det = new T.DataTexture(TD.detail, TD.detailN, TD.detailN, T.RGBAFormat, T.UnsignedByteType);
+    det.wrapS = det.wrapT = T.RepeatWrapping; det.minFilter = T.LinearMipmapLinearFilter; det.magFilter = T.LinearFilter; det.generateMipmaps = true; det.needsUpdate = true;
+    const mats = [];
+    const MS = TD.matN, sz = MS * MS * 4;
+    for (let k = 0; k < 4; k++) {
+      const t = new T.DataTexture(TD.materials.subarray(k * sz, (k + 1) * sz), MS, MS, T.RGBAFormat, T.UnsignedByteType);
+      t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+      mats.push(t);
+    }
+    tex = { regH: mkH(TD.region), contH: mkH(TD.cont), regI: mkI(TD.region), contI: mkI(TD.cont), det, mats };
+    return tex;
+  }
+
+  // ---------------- shaders ----------------
+  const HEIGHT_GLSL = `
+uniform sampler2D tRegH; uniform sampler2D tContH; uniform sampler2D tDetail;
+uniform vec4 uRegion; uniform vec4 uCont; // ox, oz, cell, n
+float bilFetch(sampler2D t, vec2 f, float n) {
+  f = clamp(f, vec2(0.0), vec2(n - 1.001));
+  ivec2 i = ivec2(floor(f)); vec2 u = f - vec2(i);
+  float a = texelFetch(t, i, 0).r, b = texelFetch(t, i + ivec2(1, 0), 0).r, c = texelFetch(t, i + ivec2(0, 1), 0).r, d = texelFetch(t, i + ivec2(1, 1), 0).r;
+  return (a + (b - a) * u.x) * (1.0 - u.y) + (c + (d - c) * u.x) * u.y;
+}
+float detFetch(vec2 f) {
+  ivec2 i = ivec2(floor(f)); vec2 u = f - vec2(i);
+  ivec2 i0 = i & 511, i1 = (i + 1) & 511;
+  float a = texelFetch(tDetail, ivec2(i0.x, i0.y), 0).r * 255.0, b = texelFetch(tDetail, ivec2(i1.x, i0.y), 0).r * 255.0;
+  float c = texelFetch(tDetail, ivec2(i0.x, i1.y), 0).r * 255.0, d = texelFetch(tDetail, ivec2(i1.x, i1.y), 0).r * 255.0;
+  return ((a + (b - a) * u.x) * (1.0 - u.y) + (c + (d - c) * u.x) * u.y) / 255.0 - 0.5;
+}
+float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float flatMask(vec2 p) {
+  vec2 d1 = max(abs(p - vec2(0.0, 0.0)) - vec2(420.0, 2300.0), 0.0);
+  vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0, 1200.0), 0.0);
+  return smoothT(0.0, 2000.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
+}
+float regionW(vec2 p) {
+  vec2 r = (p - uRegion.xy) / uRegion.z;
+  if (r.x <= 0.0 || r.y <= 0.0 || r.x >= uRegion.w - 1.0 || r.y >= uRegion.w - 1.0) return 0.0;
+  return smoothT(0.0, 2000.0, min(min(r.x, r.y), min(uRegion.w - 1.0 - r.x, uRegion.w - 1.0 - r.y)) * uRegion.z);
+}
+float baseH(vec2 p, out float w) {
+  float hc = bilFetch(tContH, (p - uCont.xy) / uCont.z, uCont.w);
+  w = regionW(p);
+  if (w > 0.0) return hc + (bilFetch(tRegH, (p - uRegion.xy) / uRegion.z, uRegion.w) - hc) * w;
+  return hc;
+}
+// full height; dw fades the 2 m detail far from the camera (identical for every level at a given point)
+float terrainH(vec2 p, float dw) {
+  float w; float hb = baseH(p, w);
+  float a1 = (3.0 + 7.0 * smoothT(40.0, 1200.0, hb)) * flatMask(p) * dw;
+  float a2 = 60.0 * (1.0 - w) * smoothT(0.0, 300.0, hb);
+  float h = hb;
+  if (a1 > 0.0) h += a1 * detFetch(p * 0.5);
+  if (a2 > 0.0) h += a2 * detFetch(vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / 23.0);
+  return h;
+}
+`;
+  const VERT = `
+#include <common>
+#include <logdepthbuf_pars_vertex>
+${W.ATM.GLSL}
+${HEIGHT_GLSL}
+uniform vec2 uCenter; uniform float uSpacing; uniform float uM; uniform float uLast;
+varying vec3 vW; varying vec3 vT; varying vec3 vS; varying float vH;
+float dwAt(vec2 p) { return 1.0 - smoothT(5000.0, 9000.0, length(p - cameraPosition.xz)); }
+void main() {
+  vec2 p = uCenter + position.xz * uSpacing;
+  float halfE = uM * 0.5 * uSpacing;
+  vec2 dc = abs(p - cameraPosition.xz);
+  float alpha = uLast > 0.5 ? 0.0 : clamp((max(dc.x, dc.y) - halfE * 0.6) / (halfE * 0.25), 0.0, 1.0);
+  float h = terrainH(p, dwAt(p));
+  if (alpha > 0.0) {
+    vec2 idx = floor(p / uSpacing + 0.5); vec2 odd = mod(idx, 2.0);
+    vec2 o = vec2(odd.x, odd.y) * uSpacing;
+    float hc = h;
+    if (odd.x > 0.5 || odd.y > 0.5) { vec2 pa = p - o, pb = p + o; hc = 0.5 * (terrainH(pa, dwAt(pa)) + terrainH(pb, dwAt(pb))); }
+    h = mix(h, hc, alpha);
+  }
+  vH = h;
+  float y = max(h, 0.0);
+  vW = vec3(p.x, y, p.y);
+  atmAP(cameraPosition, vW, vT, vS);
+  vec2 dd = p - cameraPosition.xz;
+  vec3 rp = vec3(p.x, y - dot(dd, dd) * uCurv, p.y);
+  gl_Position = projectionMatrix * viewMatrix * vec4(rp, 1.0);
+  #include <logdepthbuf_vertex>
+}`;
+  const FRAG = `
+#include <common>
+#include <logdepthbuf_pars_fragment>
+${W.ATM.GLSL}
+uniform sampler2D tRegI; uniform sampler2D tContI; uniform sampler2D tDetail;
+uniform sampler2D tGrass; uniform sampler2D tRock; uniform sampler2D tSand; uniform sampler2D tSnow;
+uniform vec4 uRegion; uniform vec4 uCont; uniform vec4 uInner;
+uniform vec3 uSkyIrr; uniform vec3 uGroundIrr; uniform vec3 uHorizon; uniform vec3 uZenith; uniform float uTime;
+varying vec3 vW; varying vec3 vT; varying vec3 vS; varying float vH;
+float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// texture lookup without visible repetition: two offset copies picked by a low-frequency noise
+vec4 texNT(sampler2D t, vec2 uv, float k) {
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  float i = floor(k), f = fract(k);
+  vec2 oa = sin(vec2(3.0, 7.0) * i) * 131.7, ob = sin(vec2(3.0, 7.0) * (i + 1.0)) * 131.7;
+  vec4 ca = textureGrad(t, uv + oa, dx, dy), cb = textureGrad(t, uv + ob, dx, dy);
+  return mix(ca, cb, smoothstep(0.2, 0.8, f - 0.1 * dot(ca - cb, vec4(1.0))));
+}
+vec3 decN(vec4 i) { vec2 n = i.xy * 2.0 - 1.0; return vec3(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+void main() {
+  #include <logdepthbuf_fragment>
+  vec2 p = vW.xz;
+  if (p.x > uInner.x && p.y > uInner.y && p.x < uInner.z && p.y < uInner.w) discard;
+  float dist = length(vW - cameraPosition);
+  // ---- baked info: normal, sediment, flow
+  vec2 rr = (p - uRegion.xy) / uRegion.z;
+  float w = 0.0;
+  if (rr.x > 0.0 && rr.y > 0.0 && rr.x < uRegion.w - 1.0 && rr.y < uRegion.w - 1.0) w = smoothT(0.0, 2000.0, min(min(rr.x, rr.y), min(uRegion.w - 1.0 - rr.x, uRegion.w - 1.0 - rr.y)) * uRegion.z);
+  vec4 ic = texture2D(tContI, ((p - uCont.xy) / uCont.z + 0.5) / uCont.w);
+  vec4 info = ic;
+  if (w > 0.0) info = mix(ic, texture2D(tRegI, (rr + 0.5) / uRegion.w), w);
+  vec3 nb = decN(info);
+  vec2 g = -nb.xz / max(nb.y, 0.05);
+  // detail slopes (same amplitudes as the height function)
+  float hb = vH;
+  float a1 = (3.0 + 7.0 * smoothT(40.0, 1200.0, hb));
+  vec2 fd = p - vec2(0.0, 0.0); vec2 d1 = max(abs(fd) - vec2(420.0, 2300.0), 0.0); vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0), 0.0);
+  float fm = smoothT(0.0, 2000.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
+  vec4 dt1 = texture2D(tDetail, p * 0.5 / 512.0);
+  g += (dt1.yz * 2.0 - 1.0) / 8.0 * a1 * fm * 0.5 * (1.0 - smoothT(4000.0, 9000.0, dist));
+  float a2 = 60.0 * (1.0 - w) * smoothT(0.0, 300.0, hb);
+  if (a2 > 0.0) { vec4 dt2 = texture2D(tDetail, vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / 23.0 / 512.0); vec2 gr = (dt2.yz * 2.0 - 1.0) / 8.0; g += a2 * vec2(gr.x * 0.8 - gr.y * 0.6, gr.x * 0.6 + gr.y * 0.8) / 23.0; }
+  vec3 n = normalize(vec3(g.x, 1.0, g.y));
+  float slope = 1.0 - n.y; // 0 flat .. ~0.3 at 45 deg
+  float sed = info.z, flow = info.w;
+  vec3 V = normalize(cameraPosition - vW);
+  vec3 L = uSunDir;
+  vec3 sunL = uSunE * atmSunT(max(vW.y, 0.0), L.y);
+  vec3 col;
+  float var = dt1.a;
+  float macro = texture2D(tDetail, p / 9.0 / 512.0).a + (texture2D(tDetail, vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / 111.0 / 512.0).a - 0.5) * 0.5; // forest / variation noise (also used for tree placement)
+  if (vH < 0.0) {
+    // ---- sea
+    float depth = -vH;
+    vec2 wuv = p * 0.03 + vec2(uTime * 0.02, uTime * 0.013);
+    vec2 wg = (texture2D(tDetail, wuv / 4.0).yz * 2.0 - 1.0) + 0.6 * (texture2D(tDetail, p * 0.11 / 4.0 - vec2(uTime * 0.03, -uTime * 0.021)).yz * 2.0 - 1.0);
+    float waveK = 0.09 * (1.0 - smoothT(2000.0, 30000.0, dist));
+    vec3 wn = normalize(vec3(wg.x * waveK, 1.0, wg.y * waveK));
+    vec3 deep = vec3(0.004, 0.018, 0.035), shallow = vec3(0.02, 0.09, 0.09);
+    vec3 base = mix(shallow, deep, smoothT(0.0, 25.0, depth));
+    vec3 R = reflect(-V, wn); R.y = abs(R.y);
+    vec3 skyc = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.45));
+    float fr = 0.02 + 0.98 * pow(1.0 - max(dot(wn, V), 0.0), 5.0);
+    float spec = pow(max(dot(R, L), 0.0), 600.0) * 60.0 + pow(max(dot(R, L), 0.0), 60.0) * 0.6;
+    col = base * (sunL * max(L.y, 0.0) * 0.3 + uSkyIrr) / 3.14159 * (1.0 - fr) + skyc * fr + sunL * spec * 0.02;
+    float foam = smoothT(2.5, 0.0, depth) * (0.5 + 0.5 * sin(dot(p, vec2(0.05, 0.03)) + uTime * 1.3)) * (1.0 - smoothT(1500.0, 6000.0, dist));
+    col = mix(col, (sunL * max(L.y, 0.0) + uSkyIrr) / 3.14159 * 0.8, foam * 0.6);
+  } else {
+    // ---- land: splat weights from altitude, slope, sediment and water flow
+    float h = vH;
+    float snowLine = 2350.0 + 220.0 * (macro - 0.5) + 200.0 * (n.z * 0.5 + n.x * 0.2);
+    float wSnow = smoothT(snowLine - 100.0, snowLine + 150.0, h) * (1.0 - smoothT(0.22, 0.34, slope));
+    float wRock = smoothT(0.10 - 0.05 * smoothT(900.0, 1800.0, h), 0.2, slope) + smoothT(1700.0, 2300.0, h) * (1.0 - wSnow) * (0.6 + 0.4 * var) + smoothT(0.62, 0.7, var) * smoothT(800.0, 1400.0, h) * 0.8;
+    float wSand = (1.0 - smoothT(1.5, 5.0, h)) + smoothT(0.8, 0.92, flow) * (1.0 - smoothT(0.03, 0.08, slope)) * 0.5;
+    float soil = smoothT(0.55, 0.9, sed) * (1.0 - smoothT(0.08, 0.16, slope)) * (0.4 + 0.6 * var) * fm;
+    wSand *= 1.0 - smoothT(900.0, 1400.0, h);
+    float wGrass = 1.0;
+    // texture coordinates; height-based blending using each material's alpha (height)
+    float k = texture2D(tDetail, p * 0.0009).a * 8.0;
+    vec4 cG = vec4(0.0), cR = vec4(0.0), cS = vec4(0.0), cN = vec4(0.0);
+    cG = texNT(tGrass, p / 11.0, k);
+    if (wSand > 0.01) cS = texNT(tSand, p / 9.0, k + 3.0);
+    if (wSnow > 0.01) cN = texNT(tSnow, p / 17.0, k + 5.0);
+    if (wRock > 0.01) {
+      // triplanar on cliffs
+      vec3 bw = pow(abs(n), vec3(4.0)); bw /= dot(bw, vec3(1.0));
+      vec3 q = vW / 19.0;
+      vec4 rx = texture2D(tRock, q.zy), ry = texNT(tRock, q.xz, k + 1.0), rz = texture2D(tRock, q.xy);
+      cR = rx * bw.x + ry * bw.y + rz * bw.z;
+    }
+    // grass variations: farmland patchwork on lowland flats, darker forest, dry grass higher up
+    vec3 grass = cG.rgb * 0.6; grass = mix(vec3(dot(grass, vec3(0.3, 0.55, 0.15))), grass, 0.72);
+    vec2 cell = floor((p + (vec2(macro, var) - 0.5) * 240.0) / vec2(430.0, 310.0));
+    float ch = hash12(cell);
+    float farm = (1.0 - smoothT(0.03, 0.07, slope)) * (1.0 - smoothT(250.0, 420.0, h)) * step(0.32, ch) * (1.0 - smoothT(0.58, 0.66, macro));
+    vec3 fieldTint = ch < 0.5 ? vec3(1.25, 1.02, 0.55) : ch < 0.65 ? vec3(1.1, 0.78, 0.55) : ch < 0.85 ? vec3(0.8, 1.05, 0.7) : vec3(1.1, 1.05, 0.8);
+    float rows = 1.0 + 0.08 * sin(dot(p, ch < 0.6 ? vec2(0.9, 0.15) : vec2(0.12, 0.95))) * (1.0 - smoothT(150.0, 600.0, dist));
+    grass = mix(grass, grass * fieldTint * rows, farm);
+    float forest = smoothT(0.58, 0.64, macro) * (1.0 - smoothT(1500.0, 1800.0, h)) * (1.0 - farm);
+    grass = mix(grass, grass * vec3(0.48, 0.62, 0.5), forest);
+    grass = mix(grass, vec3(dot(grass, vec3(0.33))) * vec3(1.25, 1.05, 0.72), smoothT(500.0, 1500.0, h) * (0.55 + 0.35 * var));
+    grass *= mix(1.0, 0.75, smoothT(0.55, 0.85, flow)); // wetter along drainage lines
+    grass = mix(grass, vec3(0.2, 0.16, 0.11) * (0.8 + 0.4 * cG.a), soil * 0.7); // bare soil and gravel on sediment fans
+    // combine
+    float hG = cG.a * wGrass, hR = cR.a + wRock * 2.0 - 1.0, hS = cS.a + wSand * 2.0 - 1.0, hN = cN.a + wSnow * 2.2 - 1.0;
+    hG = hG + 1.0 - max(max(wRock, wSand), wSnow) * 1.6 - 0.3;
+    float mx = max(max(hG, hR), max(hS, hN)) - 0.25;
+    vec4 bwt = max(vec4(hG, hR, hS, hN) - mx, 0.0); bwt.y *= step(0.01, wRock); bwt.z *= step(0.01, wSand); bwt.w *= step(0.01, wSnow);
+    bwt /= max(dot(bwt, vec4(1.0)), 1e-4);
+    vec3 alb = grass * bwt.x + cR.rgb * 0.8 * bwt.y + cS.rgb * vec3(0.62, 0.58, 0.52) * bwt.z + cN.rgb * bwt.w;
+    // macro brightness variation to break uniformity at distance
+    alb *= 0.85 + 0.3 * var;
+    // rivers along strong drainage on flat ground
+    float river = smoothT(0.80, 0.86, flow) * (1.0 - smoothT(0.01, 0.04, slope)) * (1.0 - smoothT(900.0, 1300.0, h));
+    float NL = max(dot(n, L), 0.0);
+    vec3 amb = mix(uGroundIrr, uSkyIrr, 0.5 + 0.5 * n.y) * (0.75 + 0.25 * (1.0 - smoothT(0.5, 0.9, flow)));
+    col = alb / 3.14159 * (sunL * NL + amb);
+    float specS = pow(max(dot(reflect(-V, n), L), 0.0), 40.0) * bwt.w * 0.3; // snow glint
+    col += sunL * specS * 0.05;
+    if (river > 0.0) {
+      vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
+      float fr = 0.02 + 0.98 * pow(1.0 - max(V.y, 0.0), 5.0);
+      vec3 wc = vec3(0.01, 0.03, 0.035) * (sunL * L.y + uSkyIrr) / 3.14159 * (1.0 - fr) + mix(uHorizon, uZenith, 0.3) * fr;
+      col = mix(col, wc, river * 0.85);
+    }
+  }
+  col = col * vT + vS;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+  // ---------------- clipmap renderer ----------------
+  class TerrainClipmap {
+    constructor(scene, quality) {
+      const tx = textures();
+      const Q = { low: { M: 64, s0: 8 }, medium: { M: 96, s0: 5 }, high: { M: 128, s0: 4 } }[quality] || { M: 96, s0: 5 };
+      this.M = Q.M; this.s0 = Q.s0;
+      let n = 1; while (Q.M / 2 * Q.s0 * Math.pow(2, n - 1) < 520000) n++;
+      this.nLevels = n;
+      const M = this.M, verts = [], idx = [];
+      for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) verts.push(i - M / 2, 0, j - M / 2);
+      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+        const a = j * (M + 1) + i, b = a + 1, c = a + M + 1, d = c + 1;
+        idx.push(a, c, d, a, d, b);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3)); geo.setIndex(idx);
+      geo.boundingSphere = new T.Sphere(new T.Vector3(), 1e9);
+      this.geo = geo;
+      const A = W.ATM.U, Rg = TD.region, C = TD.cont;
+      const shared = {
+        tRegH: { value: tx.regH }, tContH: { value: tx.contH }, tRegI: { value: tx.regI }, tContI: { value: tx.contI }, tDetail: { value: tx.det },
+        tGrass: { value: tx.mats[0] }, tRock: { value: tx.mats[1] }, tSand: { value: tx.mats[2] }, tSnow: { value: tx.mats[3] },
+        uRegion: { value: new T.Vector4(Rg.ox, Rg.oz, Rg.cell, Rg.n) }, uCont: { value: new T.Vector4(C.ox, C.oz, C.cell, C.n) }, uM: { value: M },
+      };
+      this.levels = [];
+      for (let l = 0; l < n; l++) {
+        const u = Object.assign({}, A, shared, { uCenter: { value: new T.Vector2() }, uSpacing: { value: this.s0 * Math.pow(2, l) }, uLast: { value: l === n - 1 ? 1 : 0 }, uInner: { value: new T.Vector4(1, 1, -1, -1) } });
+        const mat = new T.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, fog: false, lights: false });
+        mat.extensions = { derivatives: true };
+        const mesh = new T.Mesh(geo, mat);
+        mesh.frustumCulled = false; mesh.renderOrder = -10 + l; mesh.matrixAutoUpdate = false;
+        scene.add(mesh);
+        this.levels.push(mesh);
+      }
+      this.scene = scene;
+    }
+    update(cam) {
+      const M = this.M;
+      let prev = null;
+      this.levels.forEach((m, l) => {
+        const u = m.material.uniforms, s = u.uSpacing.value, c = u.uCenter.value;
+        c.set(Math.round(cam.x / (2 * s)) * 2 * s, Math.round(cam.z / (2 * s)) * 2 * s);
+        if (prev) { const ps = prev.s, half = M / 2 * ps - ps * 0.3; u.uInner.value.set(prev.c.x - half, prev.c.y - half, prev.c.x + half, prev.c.y + half); }
+        prev = { s, c };
+      });
+    }
+    dispose() { this.levels.forEach(m => { this.scene.remove(m); m.material.dispose(); }); this.geo.dispose(); }
+  }
+  W.TerrainClipmap = TerrainClipmap;
+  W.terrainDetailTexture = () => textures().det;
+})();
