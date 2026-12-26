@@ -16,11 +16,11 @@
     PC7: { nose: '-x', len: 9.78, ids: ['PC7']  , pit: 1, eyeAt: [0, 0.85, -1.0] },
     T45: { nose: '-x', len: 11.99, ids: ['T45', 'T45I'] , pit: 1 },
     T38: { nose: '-x', len: 14.14, ids: ['T38', 'T38I'] , noz: [[0.25,-0.11,7.0,0.22],[-0.25,-0.11,7.0,0.22]] , pit: 1 },
-    HAWK: { nose: '+z', len: 11.35, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'] },
-    YAK130: { nose: '+z', len: 11.49, ids: ['YAK130', 'YAK130I', 'YAK130N'] },
-    F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  },
+    HAWK: { nose: '+z', len: 11.35, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'] , gen: [0, 0.45, -2.1] },
+    YAK130: { nose: '+z', len: 11.49, ids: ['YAK130', 'YAK130I', 'YAK130N'] , gen: [0, -0.02, -3.3] },
+    F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  , gen: [0, 0.3, -3.55] },
     FA18: { nose: '+x', len: 18.31, ids: ['FA18E', 'EA18G'] , noz: [[0.6,-0.78,8.3,0.45],[-0.6,-0.78,8.3,0.45]]  , pit: 1 },
-    F35: { nose: '+z', len: 15.6, ids: ['F35A', 'F35B', 'F35C', 'F35BRN'] , noz: [[0,0,7.3,0.6]] },
+    F35: { nose: '+z', len: 15.6, ids: ['F35A', 'F35B', 'F35C', 'F35BRN'] , noz: [[0,0,7.3,0.6]] , gen: [0, 0.42, -4.3] },
     SU30: { nose: '+x', len: 21.9, ids: ['SU30MKI', 'SU30SM', 'SU30SMN'] , noz: [[1.37,-1.2,9.7,0.55],[-1.37,-1.2,9.7,0.55]]  },
     SU35: { nose: '+x', len: 21.9, ids: ['SU35S', 'SU33'] , noz: [[1.18,-0.45,9.0,0.55],[-1.18,-0.45,9.0,0.55]]  },
     RAFALE: { nose: '-x', len: 15.27, ids: ['RAFALE', 'RAFALEM'] , noz: [[0.51,-1.0,6.6,0.4],[-0.51,-1.0,6.6,0.4]]  },
@@ -170,6 +170,42 @@
     return { mesh: pm, disc };
   }
 
+  // Landing gear merged into the airframe mesh: the triangles near the ground that belong to parts
+  // touching the ground (wheels and the lower legs, not tanks or bombs) are cut out into a mesh that
+  // can be hidden when the gear is up.
+  function splitGear(root, bb, cutH) {
+    root.updateMatrixWorld(true);
+    const y0 = bb.min.y, yCut = y0 + cutH, v = new T.Vector3();
+    const out = [];
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.name !== 'prop_split' && o.name !== 'prop_disc' && !(o.material && o.material.transparent)) meshes.push(o); });
+    meshes.forEach(o => {
+      const gm = o.geometry, P = gm.attributes.position; if (!P) return;
+      const idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
+      const wy = new Float32Array(P.count), key = new Array(P.count);
+      for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(o.matrixWorld); wy[k] = v.y; key[k] = Math.round(v.x * 200) + ',' + Math.round(v.y * 200) + ',' + Math.round(v.z * 200); }
+      const cand = [];
+      for (let t = 0; t < tri; t++) { const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2; if (wy[a] < yCut && wy[b] < yCut && wy[c] < yCut) cand.push(t); }
+      if (!cand.length) return;
+      // connected components over shared positions
+      const id = new Map(), par = [];
+      const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      const node = k => { let n = id.get(k); if (n === undefined) { n = par.length; par.push(n); id.set(k, n); } return n; };
+      const triN = cand.map(t => { const vs = [0, 1, 2].map(j => idx ? idx[t * 3 + j] : t * 3 + j); const ns = vs.map(x => node(key[x])); par[find(ns[1])] = find(ns[0]); par[find(ns[2])] = find(ns[0]); return { t, vs, n: ns[0] }; });
+      const minY = new Map();
+      triN.forEach(q => { const r = find(q.n); const m = Math.min(wy[q.vs[0]], wy[q.vs[1]], wy[q.vs[2]]); minY.set(r, Math.min(minY.has(r) ? minY.get(r) : 1e9, m)); });
+      const take = new Set(); triN.forEach(q => { if (minY.get(find(q.n)) < y0 + 0.12) take.add(q.t); });
+      if (!take.size) return;
+      const keep = [], gi = [];
+      for (let t = 0; t < tri; t++) { const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2; (take.has(t) ? gi : keep).push(a, b, c); }
+      const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
+      const gg = gm.clone(); gg.setIndex(gi); gg.computeBoundingSphere();
+      const gmesh = new T.Mesh(gg, o.material); gmesh.name = 'gear_split'; gmesh.castShadow = true; gmesh.receiveShadow = true;
+      o.add(gmesh); // same local frame as its source mesh
+      out.push(gmesh);
+    });
+    return out;
+  }
+
   W.loadModels = async function (onProgress) {
     if (!window.wosAPI || !window.wosAPI.model || !T.GLTFLoader) return;
     const loader = new T.GLTFLoader(), keys = Object.keys(CFG);
@@ -191,7 +227,10 @@
         const pr = cfg.prop ? splitProp(root, bb) : null;
         const meta = analyse(root, bb, cfg, k);
         if (pr) { meta.props = [pr.mesh]; meta.disc = pr.disc; }
+        const named = meta.gear.filter(o => /gear|wheel|tire|tyre|strut|landing/i.test(o.name || ''));
+        if (named.length < 3) { const sg = splitGear(root, bb, cfg.gearCut || (cfg.prop ? 0.55 : 0.75)); if (sg.length) meta.gear = meta.gear.concat(sg); }
         meta.plumes.forEach(o => { o.visible = false; });
+        if (!/^(F22|F35|SU57|SR71)$/.test(k) && W.gltfHardpoints) meta.slots = W.gltfHardpoints(root, bb, meta.tips);
         TPL[k] = { root, meta, cfg };
         const ex = (g.asset && g.asset.extras) || {};
         W.MODEL_CREDITS.push({ key: k, title: ex.title || k, author: ex.author || '', license: ex.license || '', source: ex.source || '' });
@@ -214,7 +253,18 @@
     const gear = meta.gear.map(map).filter(Boolean), up = meta.gearUp.map(map).filter(Boolean);
     up.forEach(o => { o.visible = false; });
     let gv = true;
-    grp.userData.gear = { get visible() { return gv; }, set visible(v) { if (v === gv) return; gv = v; gear.forEach(o => { o.visible = v; }); up.forEach(o => { o.visible = !v; }); } };
+    // the gear disappears a few seconds after it is selected up (retraction time) and reappears quickly
+    let want = true, since = 0;
+    const apply = v => { gv = v; gear.forEach(o => { o.visible = v; }); up.forEach(o => { o.visible = !v; }); };
+    grp.userData.gear = {
+      get visible() { return gv; },
+      set visible(v) {
+        const now = performance.now();
+        if (v !== want) { want = v; since = now; }
+        if (gv !== want && (now - since > (want ? 600 : 3200) || grp.userData.gearInstant)) apply(want);
+      },
+      snap(v) { want = v; apply(v); }
+    };
     // propellers spin about the nose axis
     const props = [];
     grp.updateMatrixWorld(true);
@@ -242,9 +292,10 @@
     const tz = (meta.tips[0].z + meta.tips[1].z) / 2;
     grp.userData.vapor = { z: tz - meta.length * 0.12, y: 0, r: Math.max(meta.span * 0.36, 1.5) };
     grp.userData.length = meta.length; grp.userData.span = meta.span; grp.userData.gearH = meta.gearH;
-    grp.userData.stores = { aam: [], bomb: [] };
+    grp.userData.stores = (meta.slots && (ac.aam || ac.bombs) && W.hangStores) ? W.hangStores(grp, ac, meta.slots) : { aam: [], bomb: [] };
     if (meta.eye) grp.userData.eye = meta.eye.clone();
     grp.userData.cockpit = !!(CFG[BY_ID[ac.id]].pit && meta.eye);
+    if (CFG[BY_ID[ac.id]].gen) grp.userData.genEyeCfg = new T.Vector3().fromArray(CFG[BY_ID[ac.id]].gen);
     grp.userData.gltf = BY_ID[ac.id];
     return grp;
   };

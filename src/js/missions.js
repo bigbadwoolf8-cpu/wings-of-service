@@ -160,7 +160,7 @@
         S.lmk = [this.marker(new T.Vector3(0, R().elev + 400, R().south + 9000), 'INITIAL', 'wp'), this.marker(new T.Vector3(0, R().elev + 10, R().south - 300), 'RWY 36', 'wp', W.HUDCOL.GREEN)];
         S.lIdx = 0;
       }
-      if (S.lIdx === 0 && (P.pos.distanceTo(S.lmk[0].pos) < 1500 || (Math.abs(P.pos.x) < 600 && P.pos.z > R().south && P.pos.z < R().south + 6000))) { S.lIdx = 1; this.unmark(S.lmk[0]); this.say('Cleared to land runway three-six. Gear down, check flaps.'); }
+      if (S.lIdx === 0 && (P.pos.distanceTo(S.lmk[0].pos) < 1500 || (Math.abs(P.pos.x) < 600 && P.pos.z > R().south && P.pos.z < R().south + 6000))) { S.lIdx = 1; this.unmark(S.lmk[0]); if (!this.f.atc) this.say('Cleared to land runway three-six. Gear down, check flaps.'); }
       if (this.stoppedOn('runway')) { this.unmark(S.lmk[1]); this.landed = true; return true; }
       return false;
     }

@@ -54,7 +54,7 @@
       const landing = !!(ctx.state && (ctx.state.landInit || ctx.ball)) || /FCLP|CQ|NIGHTAPP/.test(f.opts.mission.id || '') ;
       if (!this.started) {
         this.started = true;
-        if (P.onGround && !carrierOps) this.say('start', tr ? pick(['Alright cadet, brakes off, power up and roll. Show me what you have got.', 'Cleared for take-off. Full power, keep it on the centreline.']) : 'You are cleared for departure. Good hunting.', 30, 2);
+        if (P.onGround && !carrierOps) this.say('start', f.atc ? (tr ? 'Listen for the tower, cadet. When you are cleared, full power and keep it on the centreline.' : 'Good hunting. Tower has your clearance.') : (tr ? pick(['Alright cadet, brakes off, power up and roll. Show me what you have got.', 'Cleared for take-off. Full power, keep it on the centreline.']) : 'You are cleared for departure. Good hunting.'), 30, 2);
         else if (!P.onGround) this.say('start', tr ? 'You have the aircraft. Fly it.' : 'Command: you are on station. Proceed.', 30, 2);
         return;
       }

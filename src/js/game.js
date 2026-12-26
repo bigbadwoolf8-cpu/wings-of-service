@@ -82,10 +82,12 @@
       ['onTouchdown', 'onKill', 'onLiftoff', 'onLeftDeck', 'onLaunched', 'onSimHit', 'onPlayerHit', 'onBomb'].forEach(k => {
         if (typeof opts.mission[k] === 'function') ctx[k] = (...a) => opts.mission[k](ctx, ...a);
       });
+      this.atc = S.atc !== false && W.ATC ? new W.ATC(this) : null;
       const gs = S.guide || 'early';
       this.guide = (gs === 'always' || (gs !== 'off' && opts.training && W.GUIDE_EARLY.indexOf(opts.mission.id) >= 0)) && W.FlightGuide ? new W.FlightGuide(this.world.scene, opts.ac) : null;
       this.world.prepare(this.plane.pos);
       if (this.lastShadows !== shadows) { this.world.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); this.lastShadows = shadows; }
+      { const gu = this.plane.model.userData.gear; if (gu && gu.snap) gu.snap(this.plane.gear); }
       this.plane.syncModel(0, 0);
       this.snapCamera();
       this.running = true; this.paused = false;
@@ -144,24 +146,35 @@
     snapCamera() { this.updateCamera(1, true); }
     updateCamera(dt, snap) {
       const P = this.plane, cam = this.camera, L = P.model.userData.length || 15;
-      const ud = P.model.userData, pit = this.camMode === 1 && ud.cockpit && ud.eye && (this.settings || {}).cockpitView !== false;
-      const near = pit ? 0.04 : 0.5;
+      const ud = P.model.userData, S = this.settings || {};
+      const inCockpit = this.camMode === 1;
+      this.app.input.cockpit = inCockpit;
+      const look = this.app.input.look || { yaw: 0, pitch: 0 };
+      const lq = this._lq = this._lq || new T.Quaternion(), le = this._le = this._le || new T.Euler(0, 0, 0, 'YXZ');
+      le.set(look.pitch, look.yaw, 0, 'YXZ'); lq.setFromEuler(le);
+      const pit = inCockpit && ud.cockpit && ud.eye && S.cockpitView !== false;
+      const gen = inCockpit && !pit && S.cockpitView !== false && W.setGenericCockpit;
+      if (!gen && ud.genPit && ud.genPit.visible) W.setGenericCockpit(P.model, P.ac, false);
+      const near = inCockpit ? 0.04 : 0.5;
       if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
-      if (this.camMode === 1) {
-        if (pit) {
-          // inside the modelled cockpit: eye point of the model, moved with the airframe, small view
-          // shake from g and buffet
+      if (inCockpit) {
+        let eye = pit ? ud.eye : gen ? W.setGenericCockpit(P.model, P.ac, true) : null;
+        if (eye) {
+          // inside the cockpit: eye point of the model, moved with the airframe, the head turned by
+          // free look (leaning a little towards the side it looks at), small shake from g and buffet
           P.model.updateMatrixWorld(true);
-          cam.position.copy(ud.eye).applyMatrix4(P.model.matrixWorld);
-          const sh = Math.min(0.012, Math.abs((P.gLoad || 1) - 1) * 0.0015 + (P.buffet || 0) * 0.01);
-          if (sh > 0.0005) cam.position.addScaledVector(P.up, (Math.random() - 0.5) * sh);
-          cam.quaternion.copy(P.quat);
+          const head = this._head = this._head || new T.Vector3();
+          head.copy(eye); head.x += -Math.sin(look.yaw) * 0.12; head.y += Math.max(0, -look.pitch) * -0.05 + Math.abs(Math.sin(look.yaw)) * 0.03; head.z += (1 - Math.cos(look.yaw)) * 0.1;
+          cam.position.copy(head).applyMatrix4(P.model.matrixWorld);
+          const sh = Math.min(0.02, Math.abs((P.gLoad || 1) - 1) * 0.0015 + (P.buffet || 0) * 0.01 + (this.cloudShake || 0) * 0.02);
+          if (sh > 0.0005) cam.position.addScaledVector(P.up, (Math.random() - 0.5) * sh).addScaledVector(P.right || P.up, (Math.random() - 0.5) * sh * 0.6);
+          cam.quaternion.copy(P.quat).multiply(lq);
           P.model.visible = true;
           if (ud.propDisc) ud.propDisc.visible = true;
           return;
         }
         cam.position.copy(P.pos).addScaledVector(P.up, L * 0.08 + 0.6).addScaledVector(P.fwd, L * 0.28);
-        cam.quaternion.copy(P.quat);
+        cam.quaternion.copy(P.quat).multiply(lq);
         P.model.visible = false;
         return;
       }
@@ -174,15 +187,46 @@
       }
       const k = snap ? 1 : Math.min(1, dt * 4);
       this.camQuat.slerp(P.quat, k);
-      const back = new T.Vector3(0, L * 0.28 + 2, L * 1.35 + 10).applyQuaternion(this.camQuat);
+      // chase camera: free look swings it around the aircraft
+      const oq = this._oq = this._oq || new T.Quaternion();
+      oq.copy(this.camQuat).multiply(lq);
+      const back = new T.Vector3(0, L * 0.28 + 2, L * 1.35 + 10).applyQuaternion(oq);
       const want = P.pos.clone().add(back);
-      if (snap) this.camPos.copy(want); else this.camPos.lerp(want, Math.min(1, dt * 10));
+      const swinging = Math.abs(look.yaw) + Math.abs(look.pitch) > 0.02;
+      if (snap || swinging) this.camPos.copy(want); else this.camPos.lerp(want, Math.min(1, dt * 10));
       const gh = this.world.groundHeight(this.camPos.x, this.camPos.z) + 2;
       if (this.camPos.y < gh) this.camPos.y = gh;
       cam.position.copy(this.camPos);
-      const look = P.pos.clone().addScaledVector(new T.Vector3(0, 1, 0).applyQuaternion(this.camQuat), L * 0.12);
-      cam.up.copy(new T.Vector3(0, 1, 0).applyQuaternion(this.camQuat));
-      cam.lookAt(look);
+      const lookAt = P.pos.clone().addScaledVector(new T.Vector3(0, 1, 0).applyQuaternion(oq), L * 0.12);
+      cam.up.copy(new T.Vector3(0, 1, 0).applyQuaternion(oq));
+      cam.lookAt(lookAt);
+    }
+
+    // inside a cloud: the view whites out, the air gets rough (buffet, gusts, rumble)
+    cloudEffects(dt) {
+      const C = this.world.clouds, P = this.plane;
+      if (!C || !C.densityAt) return;
+      this.cloudT = (this.cloudT || 0) - dt;
+      if (this.cloudT <= 0) { this.cloudT = 0.05; this.cdCam = C.densityAt(this.camera.position); this.cdPlane = C.densityAt(P.pos); }
+      const tgt = this.cdCam || 0;
+      this.fogK = (this.fogK || 0) + (tgt - (this.fogK || 0)) * Math.min(1, dt * 6);
+      const el = document.getElementById('cloudfog');
+      if (el) {
+        const s = W.ATM.U.uSunDir.value.y, li = Math.max(0.06, Math.min(1, s * 1.6 + 0.3)) * (W.ATM.U.uNight.value > 0.5 ? 0.25 : 1);
+        el.style.background = 'rgb(' + Math.round(196 * li) + ',' + Math.round(203 * li) + ',' + Math.round(212 * li) + ')';
+        el.style.opacity = Math.min(0.97, this.fogK * 1.2).toFixed(3);
+      }
+      const d = this.cdPlane || 0;
+      this.cloudShake = d;
+      if (d > 0.05 && !P.onGround && !P.crashed && dt > 0) {
+        const k = d * Math.min(1.5, P.V / 120) * dt;
+        const e = this._ce = this._ce || new T.Euler(), q = this._cq = this._cq || new T.Quaternion();
+        e.set((Math.random() - 0.5) * 0.9 * k, (Math.random() - 0.5) * 0.4 * k, (Math.random() - 0.5) * 1.4 * k);
+        P.quat.multiply(q.setFromEuler(e)).normalize();
+        P.vel.y += (Math.random() - 0.5) * 9 * k;
+        if (Math.random() < dt * 4) this.app.input.rumble(0.25 + d * 0.4, 90);
+        if (!this.imcSaid || this.missionTime - this.imcSaid > 60) { this.imcSaid = this.missionTime; this.hud.message('In cloud: fly the instruments', W.HUDCOL.CYAN, 2.5); }
+      }
     }
 
     loop(now) {
@@ -226,6 +270,7 @@
       if (!this.ended) this.opts.mission.update(this.ctx, gdt);
       if (this.guide && !this.ended) this.guide.update(this.ctx, gdt);
       if (!this.ended) this.cmdr.update(gdt);
+      if (this.atc && !this.ended) this.atc.update(gdt);
       if (this.plane.crashed && !this.ended) {
         this.world.explosion(this.plane.pos.clone(), 2); W.audio.boom(); this.app.input.rumble(1, 900);
         this.plane.model.visible = false;
@@ -246,6 +291,7 @@
       }
       W.audio.warning(warn);
       this.world.update(gdt, this.camera.position, this.plane);
+      this.cloudEffects(gdt);
       this.updateCamera(dt);
       if (W.FX) W.FX.update(this, gdt);
       this.draw();
@@ -328,17 +374,17 @@
       if (this.weaponSel === 'aam') {
         if (this.ammo.aam <= 0) return this.hud.message('No missiles left', W.HUDCOL.AMBER, 2);
         if (!this.lockTarget || this.lockT < 1.2) return this.hud.message('No lock. Keep the target in the seeker circle', W.HUDCOL.AMBER, 2);
-        this.ammo.aam--; this.weapons.fireMissile(P, this.lockTarget); this.metrics.shots++; this.app.input.rumble(0.5, 200); this.hideStore('aam'); this.ctx.say('Fox two!', false); W.audio.burst(0.8, 0.25, 600);
+        this.ammo.aam--; { const from = this.hideStore('aam'); this.weapons.fireMissile(P, this.lockTarget, undefined, from); } this.metrics.shots++; this.app.input.rumble(0.5, 200); this.ctx.say('Fox two!', false); W.audio.burst(0.8, 0.25, 600);
       } else if (this.weaponSel === 'bomb') {
         if (this.ammo.bombs <= 0) return this.hud.message('No bombs left', W.HUDCOL.AMBER, 2);
         const tgt = this.lockTarget && this.lockTarget.ground ? this.lockTarget : null;
         const guided = this.opts.ac.guided && tgt && P.pos.distanceTo(tgt.pos) < Math.max(4000, P.pos.y * 4 + P.V * 20);
-        this.ammo.bombs--; this.weapons.dropBomb(P, tgt, guided); this.metrics.shots++; this.app.input.rumble(0.3, 120); this.hideStore('bomb');
+        this.ammo.bombs--; { const from = this.hideStore('bomb'); this.weapons.dropBomb(P, tgt, guided, from); } this.metrics.shots++; this.app.input.rumble(0.3, 120);
         this.hud.message(guided ? 'Weapon away, guiding' : 'Bomb away', W.HUDCOL.CYAN, 2);
         if (this.ctx.onBomb) this.ctx.onBomb(guided, tgt);
       }
     }
-    hideStore(kind) { const st = this.plane.model.userData.stores; if (!st) return; const m = st[kind].find(x => x.visible); if (m) m.visible = false; }
+    hideStore(kind) { const st = this.plane.model.userData.stores; if (!st) return null; const m = st[kind].find(x => x.visible); if (!m) return null; m.visible = false; this.plane.model.updateMatrixWorld(true); return m.getWorldPosition(new T.Vector3()); }
     weaponStatus() {
       const a = this.ammo, s = this.weaponSel, out = [];
       if (a.gun > 0 || this.opts.ac.guns) out.push((s === 'gun' ? '▶ ' : '') + 'GUN ' + a.gun);
@@ -462,6 +508,8 @@
       this.stop(r);
     }
     stop(result) {
+      if (this.atc) { this.atc.dispose(); this.atc = null; }
+      { const el = document.getElementById('cloudfog'); if (el) el.style.opacity = 0; }
       this.running = false; this.paused = false;
       this.app.input.active = false;
       W.audio.stopAll();

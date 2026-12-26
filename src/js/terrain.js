@@ -195,6 +195,7 @@ uniform sampler2D tRegI; uniform sampler2D tContI; uniform sampler2D tDetail; un
 uniform sampler2D tGrass; uniform sampler2D tRock; uniform sampler2D tSand; uniform sampler2D tSnow;
 uniform vec4 uRegion; uniform vec4 uCont; uniform vec4 uInner;
 uniform vec3 uSkyIrr; uniform vec3 uGroundIrr; uniform vec3 uHorizon; uniform vec3 uZenith; uniform float uTime;
+uniform vec4 uWind; uniform vec4 uShip; uniform vec4 uShip2;
 varying vec3 vW; varying vec3 vT; varying vec3 vS; varying float vH;
 float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -241,21 +242,63 @@ void main() {
   float var = dt1.a;
   float macro = texture2D(tDetail, p / 9.0 / 512.0).a + (texture2D(tDetail, vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / 111.0 / 512.0).a - 0.5) * 0.5; // forest / variation noise (also used for tree placement)
   if (vH < 0.0) {
-    // ---- sea
+    // ---- sea: a few long wind waves plus two scrolling ripple layers, Fresnel sky reflection, a sun
+    // glint that widens with distance, light scattered through wave crests, whitecaps from the wind,
+    // and the wake of a ship
     float depth = -vH;
+    float fadeW = 1.0 - smoothT(3000.0, 40000.0, dist);
+    vec2 wg = vec2(0.0); float crest = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      vec2 dir = vec2(cos(uWind.z + fi * 0.55 - 0.8), sin(uWind.z + fi * 0.55 - 0.8));
+      float lambda = 70.0 / (1.0 + fi * 0.9), k = 6.2831853 / lambda, amp = (0.18 + uWind.w * 0.08) / (1.0 + fi * 0.7);
+      float ph = dot(p, dir) * k - uTime * sqrt(9.81 * k);
+      wg += dir * (amp * k * cos(ph)); crest += sin(ph) * amp;
+    }
+    wg *= fadeW;
     vec2 wuv = p * 0.03 + vec2(uTime * 0.02, uTime * 0.013);
-    vec2 wg = (texture2D(tDetail, wuv / 4.0).yz * 2.0 - 1.0) + 0.6 * (texture2D(tDetail, p * 0.11 / 4.0 - vec2(uTime * 0.03, -uTime * 0.021)).yz * 2.0 - 1.0);
-    float waveK = 0.09 * (1.0 - smoothT(2000.0, 30000.0, dist));
-    vec3 wn = normalize(vec3(wg.x * waveK, 1.0, wg.y * waveK));
-    vec3 deep = vec3(0.004, 0.018, 0.035), shallow = vec3(0.02, 0.09, 0.09);
+    wg += 0.5 * ((texture2D(tDetail, wuv / 4.0).yz * 2.0 - 1.0) + 0.6 * (texture2D(tDetail, p * 0.11 / 4.0 - vec2(uTime * 0.03, -uTime * 0.021)).yz * 2.0 - 1.0)) * 0.09 * (1.0 - smoothT(1500.0, 20000.0, dist));
+    vec3 wn = normalize(vec3(-wg.x, 1.0, -wg.y));
+    vec3 deep = vec3(0.004, 0.016, 0.03), shallow = vec3(0.02, 0.085, 0.085);
     vec3 base = mix(shallow, deep, smoothT(0.0, 25.0, depth));
     vec3 R = reflect(-V, wn); R.y = abs(R.y);
     vec3 skyc = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.45));
     float fr = 0.02 + 0.98 * pow(1.0 - max(dot(wn, V), 0.0), 5.0);
-    float spec = pow(max(dot(R, L), 0.0), 600.0) * 60.0 + pow(max(dot(R, L), 0.0), 60.0) * 0.6;
-    col = base * (sunL * max(L.y, 0.0) * 0.3 + uSkyIrr) / 3.14159 * (1.0 - fr) + skyc * fr + sunL * spec * 0.02;
+    float rough = mix(900.0, 90.0, smoothT(500.0, 25000.0, dist));
+    float rl = max(dot(R, L), 0.0);
+    float spec = pow(rl, rough) * rough * 0.12 + pow(rl, 40.0) * 0.35;
+    float sss = pow(max(dot(V, -L), 0.0), 3.0) * max(crest, 0.0) * 2.0 * fadeW;
+    col = base * (sunL * max(L.y, 0.0) * 0.3 + uSkyIrr) / 3.14159 * (1.0 - fr) + skyc * fr + sunL * spec * 0.02 + vec3(0.02, 0.09, 0.08) * sunL * sss * 0.05;
+    vec3 white = (sunL * max(L.y, 0.0) + uSkyIrr) / 3.14159 * 0.85;
+    // shore break
     float foam = smoothT(2.5, 0.0, depth) * (0.5 + 0.5 * sin(dot(p, vec2(0.05, 0.03)) + uTime * 1.3)) * (1.0 - smoothT(1500.0, 6000.0, dist));
-    col = mix(col, (sunL * max(L.y, 0.0) + uSkyIrr) / 3.14159 * 0.8, foam * 0.6);
+    // whitecaps on windy days
+    float capN = texture2D(tDetail, p / 37.0 / 512.0 + uTime * 0.002).a;
+    foam = max(foam, smoothT(0.25, 0.45, crest) * smoothT(0.62, 0.8, capN) * uWind.w * 0.8 * fadeW);
+    // ship wake: turbulent centre trail, Kelvin wave arms and a bow wave
+    if (uShip2.w > 0.5) {
+      vec2 rel = p - uShip.xy; vec2 sd = uShip.zw;
+      float along = -dot(rel, sd), lat = abs(rel.x * sd.y - rel.y * sd.x);
+      float hl = uShip2.y * 0.5, bm = uShip2.z;
+      float a = along - hl;
+      float tn = texture2D(tDetail, (p + sd * uTime * uShip2.x) / 9.0 / 512.0).a * 0.4 + texture2D(tDetail, p / 1.3 / 512.0 + uTime * 0.003).a * 0.6;
+      if (a > 0.0 && a < 4000.0) {
+        // churned, aerated water (pale turquoise) with white foam patches near the stern
+        float wdt2 = bm * 0.3 + a * 0.02;
+        float body = exp(-pow(lat / wdt2, 2.0)) * exp(-a / 1400.0);
+        vec3 turq = vec3(0.06, 0.16, 0.16) * (sunL * max(L.y, 0.0) + uSkyIrr) / 3.14159;
+        col = mix(col, turq, body * 0.55);
+        foam = max(foam, body * smoothT(0.5, 0.82, tn) * (0.15 + 0.5 * exp(-a / 300.0)));
+      }
+      float fromBow = along + hl;
+      if (fromBow > 0.0 && fromBow < 3000.0) {
+        float arm = abs(lat - 0.354 * fromBow), aw = 3.0 + fromBow * 0.012;
+        float kel = exp(-pow(arm / aw, 2.0)) * exp(-fromBow / 600.0) * (0.75 + 0.25 * sin(fromBow * 0.11 - uTime * 1.5)) * smoothT(0.45, 0.78, tn);
+        foam = max(foam, kel * 0.28);
+      }
+      if (fromBow > -12.0 && fromBow < 40.0 && lat < bm * 0.5 + 14.0) foam = max(foam, smoothT(bm * 0.5 + 14.0, bm * 0.5, lat) * smoothT(40.0, 0.0, fromBow) * (0.6 + 0.4 * tn));
+    }
+    col = mix(col, white, clamp(foam, 0.0, 1.0) * 0.85);
   } else {
     // ---- land: splat weights from altitude, slope, sediment and water flow
     float h = vH;
@@ -376,6 +419,7 @@ void main() {
         tRegA: { value: tx.regA }, tContA: { value: tx.contA }, tRegS: { value: null }, tContS: { value: null },
         tGrass: { value: tx.mats[0] }, tRock: { value: tx.mats[1] }, tSand: { value: tx.mats[2] }, tSnow: { value: tx.mats[3] },
         uRegion: { value: new T.Vector4(Rg.ox, Rg.oz, Rg.cell, Rg.n) }, uCont: { value: new T.Vector4(C.ox, C.oz, C.cell, C.n) }, uM: { value: M },
+        uWind: { value: new T.Vector4(0, 0, 0.6, 0.3) }, uShip: { value: new T.Vector4(0, 0, 0, -1) }, uShip2: { value: new T.Vector4(0, 0, 0, 0) },
       };
       this.levels = [];
       for (let l = 0; l < n; l++) {

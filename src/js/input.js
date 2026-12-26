@@ -8,8 +8,8 @@
     invertPitch: false, mouseSteer: false, mouseSens: 1.0, kbSens: 1.0, deadzone: 0.08,
     joy: { roll: 0, pitch: 1, throttle: 2, yaw: 5, invRoll: false, invPitch: false, invThrottle: true, invYaw: false, fire: 0, weapon: 1, gear: 2, flaps: 3, brake: 4, hook: 5 },
     pad: { fire: 0, weapon: 1, flaps: 2, gear: 3, brake: 4, hook: 5, camera: 8, pause: 9, weaponCycle: 10, wingCycle: 11, launch: 12, nozzle: 13, target: 14, drop: 15, lights: -1 },
-    rumble: true, invertPadPitch: false,
-    volume: 1.0, voice: true, quality: 'medium', godRays: 'low', resolution: 'auto', showFps: false, timeOfDay: 'auto', weather: 'auto', units: 'imperial', cockpitView: true, guide: 'early', difficulty: 'standard', fov: 65
+    rumble: true, invertPadPitch: false, padLook: 'auto', lookReturn: true,
+    volume: 1.0, voice: true, quality: 'medium', godRays: 'low', resolution: 'auto', showFps: false, timeOfDay: 'auto', weather: 'auto', units: 'imperial', cockpitView: true, guide: 'early', atc: true, atcTraffic: true, difficulty: 'standard', fov: 65
   };
   W.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 
@@ -29,9 +29,17 @@
       });
       window.addEventListener('keyup', e => this.keys.delete(e.code));
       window.addEventListener('blur', () => this.keys.clear());
-      window.addEventListener('mousemove', e => { this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1; this.mouse.y = (e.clientY / window.innerHeight) * 2 - 1; });
-      window.addEventListener('mousedown', e => { if (!this.active) return; if (e.button === 0) { this.mouse.left = true; this.pressed.add('Mouse0'); } if (e.button === 2) { this.mouse.right = true; this.pressed.add('Mouse2'); } });
-      window.addEventListener('mouseup', e => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
+      this.mouse.dx = 0; this.mouse.dy = 0;
+      window.addEventListener('mousemove', e => {
+        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1; this.mouse.y = (e.clientY / window.innerHeight) * 2 - 1;
+        if (this.mouse.right) { this.mouse.dx += e.movementX || 0; this.mouse.dy += e.movementY || 0; this.mouse.rMoved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); }
+      });
+      window.addEventListener('mousedown', e => { if (!this.active) return; if (e.button === 0) { this.mouse.left = true; this.pressed.add('Mouse0'); } if (e.button === 2) { this.mouse.right = true; this.mouse.rDown = performance.now(); this.mouse.rMoved = 0; this.mouse.dx = 0; this.mouse.dy = 0; } });
+      window.addEventListener('mouseup', e => {
+        if (e.button === 0) this.mouse.left = false;
+        // a quick right click (no drag) still changes weapon; holding and dragging looks around
+        if (e.button === 2) { this.mouse.right = false; if (this.active && performance.now() - (this.mouse.rDown || 0) < 260 && (this.mouse.rMoved || 0) < 10) this.pressed.add('Mouse2'); }
+      });
       window.addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
       window.addEventListener('wheel', e => { if (this.active) this.wheel = (this.wheel || 0) - Math.sign(e.deltaY); });
       window.addEventListener('gamepadconnected', e => { W.toast && W.toast((e.gamepad.mapping === 'standard' ? 'Gamepad' : 'Flight stick') + ' connected: ' + e.gamepad.id.slice(0, 40)); });
@@ -45,7 +53,7 @@
     poll(dt) {
       const s = this.settings, st = this.state, k = this.keys;
       const actions = new Set();
-      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm' };
+      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', NumpadEnter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm' };
       this.pressed.forEach(c => { if (mapKey[c]) actions.add(mapKey[c]); });
       if (this.pressed.has('Mouse2')) actions.add('weapon');
       // keyboard axes with smoothing
@@ -73,15 +81,19 @@
         if (Math.abs(my) > 0.04) pitch = clamp(pitch + my, -1, 1);
       }
       // gamepads and sticks
+      let padLook = null;
       for (const p of this.pads()) {
         const prev = this.padPrev[p.index] || [];
         const btn = i => p.buttons[i] && p.buttons[i].pressed;
         const edge = i => btn(i) && !prev[i];
         let used = false;
         if (p.mapping === 'standard') {
-          const lx = this.dz(p.axes[0] || 0), ly = this.dz(p.axes[1] || 0), rx = this.dz(p.axes[2] || 0);
-          if (lx || ly || rx) used = true;
-          roll = clamp(roll + lx, -1, 1); pitch = clamp(pitch + ly, -1, 1); yaw = clamp(yaw + rx, -1, 1);
+          const lx = this.dz(p.axes[0] || 0), ly = this.dz(p.axes[1] || 0), rx = this.dz(p.axes[2] || 0), ry = this.dz(p.axes[3] || 0);
+          if (lx || ly || rx || ry) used = true;
+          const pl = s.padLook || 'auto', stickLook = pl === 'look' || (pl === 'auto' && this.cockpit);
+          roll = clamp(roll + lx, -1, 1); pitch = clamp(pitch + ly, -1, 1);
+          if (stickLook) { if (Math.abs(rx) > 0.05 || Math.abs(ry) > 0.05) { padLook = { yaw: -rx * 2.6, pitch: -ry * 1.2 }; } }
+          else yaw = clamp(yaw + rx, -1, 1);
           const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0;
           if (rt > 0.05 || lt > 0.05) { thrDelta += (rt - lt) * 0.6; used = true; }
           const PB = Object.assign({}, DEFAULT_SETTINGS.pad, s.pad || {});
@@ -119,9 +131,36 @@
       // pitch convention: positive = nose up (stick back)
       st.pitch = clamp(pitch, -1, 1); st.roll = clamp(roll, -1, 1); st.yaw = clamp(yaw, -1, 1);
       st.throttleDelta = thrDelta; st.throttle = thrAbs; st.fire = fire;
+      this.updateLook(dt, padLook);
       this.actions = actions;
       this.pressed.clear();
       return st;
+    }
+    // Free look: right mouse drag, gamepad right stick (cockpit view by default), glance keys.
+    // Yaw positive = left, pitch positive = up, in radians, relative to the aircraft.
+    updateLook(dt, padLook) {
+      const L = this.look = this.look || { yaw: 0, pitch: 0 }, k = this.keys, s = this.settings;
+      const lim = v => ({ yaw: clamp(v.yaw, -2.7, 2.7), pitch: clamp(v.pitch, -0.6, 1.35) });
+      if (this.mouse.right && this.active) {
+        const sens = 0.0042 * (s.mouseSens || 1);
+        const t = lim({ yaw: L.yaw - this.mouse.dx * sens, pitch: L.pitch - this.mouse.dy * sens });
+        L.yaw = t.yaw; L.pitch = t.pitch; this.mouse.dx = 0; this.mouse.dy = 0; L.held = true; return L;
+      }
+      let tgt = null;
+      const gl = k.has('KeyZ') || k.has('Numpad4'), gr = k.has('KeyC') || k.has('Numpad6'), gu = k.has('Numpad8'), gb = k.has('Numpad2');
+      if (gl && gr || gb) tgt = { yaw: 2.6, pitch: 0.25 };
+      else if (gl) tgt = { yaw: 1.45, pitch: -0.05 };
+      else if (gr) tgt = { yaw: -1.45, pitch: -0.05 };
+      else if (gu) tgt = { yaw: 0, pitch: 0.9 };
+      else if (padLook) tgt = lim(padLook);
+      else if (L.held && s.lookReturn === false && !k.has('Numpad5')) tgt = { yaw: L.yaw, pitch: L.pitch };
+      else tgt = { yaw: 0, pitch: 0 };
+      if (k.has('Numpad5')) L.held = false;
+      if (!this.mouse.right && s.lookReturn !== false) L.held = false;
+      const a = 1 - Math.exp(-dt * 9);
+      L.yaw += (tgt.yaw - L.yaw) * a; L.pitch += (tgt.pitch - L.pitch) * a;
+      if (Math.abs(L.yaw) < 1e-4) L.yaw = 0; if (Math.abs(L.pitch) < 1e-4) L.pitch = 0;
+      return L;
     }
     // Controller vibration (standard gamepads that support it)
     rumble(strength, ms) {

@@ -149,7 +149,7 @@
             <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 2.2 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 3.0 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
       this.on('#new', () => this.slots(true));
@@ -283,11 +283,11 @@
       const pad = this.app.input.device === 'gamepad' || this.app.input.pads().some(p => p.mapping === 'standard');
       const rows = pad ? [
         ['Pitch / roll', 'Left stick'], ['Rudder', 'Right stick'], ['Throttle', 'RT / LT'], ['Gun · weapon', 'A · B'], ['Flaps · gear', 'X · Y'], ['Brakes · hook', 'LB · RB'],
-        ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / countermeasures', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · wingmen command', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu']
+        ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / countermeasures', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · wingmen command', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu'], ['Look around (cockpit view)', 'Right stick']
       ] : [
         ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
         ['Gear · flaps · brakes', 'G · F · B'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
-        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Countermeasures', 'L'], ['Wingmen: attack my target · engage · rejoin', 'F1 · F2 · F3'], ['Camera · time compression', 'V · ] and ['], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
+        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Countermeasures', 'L'], ['Wingmen: attack my target · engage · rejoin', 'F1 · F2 · F3'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
       ];
       return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
     }
@@ -616,6 +616,9 @@
             <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option></select></label>
             <p class="small muted">In flight: comma and full stop move the clock by 30 minutes, U changes the weather.</p>
             <label class="chk"><input type="checkbox" id="pitview"> First person inside the modelled cockpit (where the aircraft has one)</label>
+            <label class="chk"><input type="checkbox" id="atc"> Air traffic control on the radio</label>
+            <label class="chk"><input type="checkbox" id="atctr"> Circuit traffic at the home base</label>
+            <label>Free look returns to centre <select id="lookret"><option value="1">When you let go</option><option value="0">Stays where you leave it (numpad 5 centres)</option></select></label>
             <label>Flight-path guide <select id="guide"><option value="early">First sorties of each course</option><option value="always">Every sortie</option><option value="off">Off</option></select></label>
             <label>Field of view <input type="range" id="fov" min="50" max="90" step="1" value="${S.fov}"></label>
             <label>Units <select id="units"><option value="imperial">Knots and feet (aviation standard)</option><option value="metric">km/h and metres</option></select></label>
@@ -636,25 +639,26 @@
             <h3>Gamepad buttons</h3>
             <label class="chk"><input type="checkbox" id="rumble" ${S.rumble !== false ? 'checked' : ''}> Vibration</label>
             <label class="chk"><input type="checkbox" id="padinv" ${S.invertPadPitch ? 'checked' : ''}> Invert gamepad pitch</label>
+            <label>Right stick <select id="padlook"><option value="auto" ${(S.padLook || 'auto') === 'auto' ? 'selected' : ''}>Look around in the cockpit, rudder outside</option><option value="look" ${S.padLook === 'look' ? 'selected' : ''}>Always look around</option><option value="rudder" ${S.padLook === 'rudder' ? 'selected' : ''}>Always rudder</option></select></label>
             <div class="joygrid">${Object.keys(W.DEFAULT_SETTINGS.pad).map(k => '<span>' + ({ fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Wingmen', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)' }[k]) + '</span><select data-padb="' + k + '">' + Array.from({ length: 17 }, (_, i) => '<option value="' + (i - 1) + '" ' + (((S.pad || W.DEFAULT_SETTINGS.pad)[k]) === i - 1 ? 'selected' : '') + '>' + (i ? 'button ' + (i - 1) : 'none') + '</option>').join('') + '</select><button class="btn sm" data-listen="' + k + '">Press…</button>').join('')}</div>
           </div>
         </div>
         <div class="row"><button class="btn primary" id="save">Save and go back</button></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early';
+      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
       const id = setInterval(() => { const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
       this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {
         clearInterval(id);
-        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value;
+        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
         r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.value; });
         r.querySelectorAll('[data-inv]').forEach(e => { J[e.dataset.inv] = e.checked; });
         S.pad = S.pad || Object.assign({}, W.DEFAULT_SETTINGS.pad);
         r.querySelectorAll('[data-padb]').forEach(e => { S.pad[e.dataset.padb] = +e.value; });
-        S.rumble = r.querySelector('#rumble').checked; S.invertPadPitch = r.querySelector('#padinv').checked;
+        S.rumble = r.querySelector('#rumble').checked; S.invertPadPitch = r.querySelector('#padinv').checked; S.padLook = r.querySelector('#padlook').value;
         this.app.input.settings = S; W.audio.setVolume(S.volume); W.audio.voiceOn = S.voice;
         await W.Saves.saveSettings(S);
         back();

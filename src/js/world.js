@@ -189,7 +189,7 @@ void main() {
       const rnd = (() => { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
       for (let i = 0; i < n; i++) {
         const cx = (rnd() - 0.5) * 70000, cz = (rnd() - 0.5) * 70000, base = 1700 + rnd() * 1400 + cover * 400, w = 500 + rnd() * 1400, hgt = 300 + rnd() * 700 * (0.6 + cover);
-        const k = Math.round(10 + rnd() * 16);
+        const k = Math.round((14 + rnd() * 22) * (0.75 + cover * 0.5));
         for (let j = 0; j < k; j++) {
           const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * w, up = rnd();
           const y = base + up * hgt * (1 - rr / w * 0.6);
@@ -218,6 +218,20 @@ void main() {
       const a = this.aP.array, s = this.aS.array;
       o.forEach((p, i) => { a[i * 4] = p.x; a[i * 4 + 1] = p.y; a[i * 4 + 2] = p.z; a[i * 4 + 3] = p.s; s[i * 2] = p.top; s[i * 2 + 1] = p.seed; });
       this.aP.needsUpdate = true; this.aS.needsUpdate = true;
+    }
+    // how deep in cloud a point is: 0 clear air .. 1 inside the core of a cloud
+    densityAt(p) {
+      let d = 0;
+      const P = this.puffs;
+      for (let i = 0; i < P.length; i++) {
+        const q = P[i], s = q.s * 0.5;
+        const dx = p.x - q.x; if (dx > s || dx < -s) continue;
+        const dy = p.y - q.y; if (dy > s || dy < -s) continue;
+        const dz = p.z - q.z; if (dz > s || dz < -s) continue;
+        const r = Math.sqrt(dx * dx + dy * dy + dz * dz) / s;
+        if (r < 1) { const v = (1 - r) * (1 - r) * (3 - 2 * (1 - r)) * 1.6; d = Math.max(d, Math.min(1, v * (0.75 + 0.25 * (1 - q.top)))); }
+      }
+      return d;
     }
     dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mat.dispose(); }
   }
@@ -296,6 +310,7 @@ void main() {
       this.towns = W.Towns ? new W.Towns(s, o.quality, this) : null;
       this.buildRoads();
       this.clouds = new Clouds(s, this.weather.clouds);
+      this.cityLights = W.CityLights ? new W.CityLights(s, this) : null;
       // shadows follow the player's aircraft
       this.sun.castShadow = o.quality !== 'low';
       const sm = o.quality === 'high' ? 2048 : 1024;
@@ -490,6 +505,17 @@ void main() {
       this.night = this.atm.night;
       this.clouds.update(dt, camPos);
       if (this.carrier) this.carrier.update(dt);
+      // sea state and ship wake for the water shader
+      const sh = this.terrain.shared;
+      if (sh && sh.uWind) {
+        const wk = { clear: 0.3, hazy: 0.25, humid: 0.4, cloudy: 0.75 }[this.atm.weatherKey] || 0.35;
+        const wl = this.wind.length();
+        sh.uWind.value.set(this.wind.x, this.wind.z, wl > 0.5 ? Math.atan2(this.wind.z, this.wind.x) : 0.6, Math.min(1, wk + wl * 0.04));
+        const C = this.carrier;
+        if (C) { sh.uShip.value.set(C.pos.x, C.pos.z, C.dir.x, C.dir.z); sh.uShip2.value.set(C.speed, C.cfg.length, C.cfg.beam * 0.55, 1); C.wake.visible = false; }
+        else sh.uShip2.value.w = 0;
+      }
+      if (this.cityLights) this.cityLights.update(camPos, dt);
       if (plane && this.sun.castShadow) {
         const L = plane.model.userData.length || 15, ext = Math.max(40, L * 1.6);
         this.sun.position.copy(plane.pos).addScaledVector(W.ATM.U.uSunDir.value, 600); this.sun.target.position.copy(plane.pos);
@@ -536,7 +562,7 @@ void main() {
     }
     add(obj) { this.scene.add(obj); this.objects.push(obj); return obj; }
     dispose() {
-      if (W.FX) W.FX.clear(this); this.terrain.dispose(); this.decor.dispose(); if (this.towns) this.towns.dispose(); this.clouds.dispose(); this.atm.dispose();
+      if (W.FX) W.FX.clear(this); if (this.cityLights) this.cityLights.dispose(); this.terrain.dispose(); this.decor.dispose(); if (this.towns) this.towns.dispose(); this.clouds.dispose(); this.atm.dispose();
       this.scene.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
     }
   }

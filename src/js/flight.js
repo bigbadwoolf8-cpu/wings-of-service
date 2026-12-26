@@ -330,7 +330,7 @@
       this.pos = new T.Vector3(); this.hdg = 0; this.pitch = 0; this.bank = 0; this.speed = 150;
       this.turnRate = ac.role === 'tanker' || ac.role === 'transport' || ac.role === 'bomber' ? 3 : 14; // deg/s
       this.alive = true; this.health = 100; this.hits = 0; this.radius = (model.userData.length || 15) * 0.45;
-      this.model.userData.gear && (this.model.userData.gear.visible = false);
+      this.model.userData.gear && (this.model.userData.gear.snap ? this.model.userData.gear.snap(false) : (this.model.userData.gear.visible = false));
       this.state = 'cruise'; this.timer = 0; this.fireCooldown = 0; this.isAI = true;
     }
     get fwd() { if (this.attQ) return new T.Vector3(0, 0, -1).applyQuaternion(this.attQ); const h = this.hdg * D2R, p = this.pitch * D2R; return new T.Vector3(Math.sin(h) * Math.cos(p), Math.sin(p), -Math.cos(h) * Math.cos(p)); }
@@ -382,18 +382,19 @@
       this.bullets.push({ pos: p, vel: v, life: 1.6, owner });
       return true;
     }
-    fireMissile(owner, target, agility) {
+    fireMissile(owner, target, agility, from) {
       const f = owner.fwd;
-      const m = { pos: owner.pos.clone().addScaledVector(owner.up || new T.Vector3(0, 1, 0), -2), vel: owner.vel.clone().addScaledVector(f, 20), target, life: 16, age: 0, owner, speed: Math.max(80, owner.vel.length()), agility: agility || 4, hostile: !!owner.hostileOwner };
-      const mesh = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 3, 6), W.mat(0xdddddd)); mesh.rotation.x = Math.PI / 2;
-      m.mesh = new T.Group(); m.mesh.add(mesh); this.scene.add(m.mesh);
+      // the missile drops clear of the rail for a moment, then the motor lights
+      const m = { pos: from ? from.clone() : owner.pos.clone().addScaledVector(owner.up || new T.Vector3(0, 1, 0), -2), vel: owner.vel.clone().addScaledVector(f, 4).addScaledVector(owner.up || new T.Vector3(0, 1, 0), -4), target, life: 16, age: 0, owner, speed: Math.max(80, owner.vel.length()), agility: agility || 4, hostile: !!owner.hostileOwner };
+      m.mesh = W.makeAAM ? W.makeAAM(owner.isAI ? 'mrm' : (target && owner.pos.distanceTo(target.pos) > 6000 ? 'mrm' : 'srm')) : new T.Group();
+      if (W.makeMotorGlow) { m.glow = W.makeMotorGlow(0.08); m.glow.position.z = m.mesh.userData.length / 2 || 1.5; m.glow.visible = false; m.mesh.add(m.glow); }
+      this.scene.add(m.mesh);
       this.missiles.push(m);
       return m;
     }
-    dropBomb(owner, target, guided) {
-      const b = { pos: owner.pos.clone().add(new T.Vector3(0, -2, 0)), vel: owner.vel.clone(), target, guided, life: 120 };
-      const mesh = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 3, 6), W.mat(0x556055)); mesh.rotation.x = Math.PI / 2;
-      b.mesh = new T.Group(); b.mesh.add(mesh); this.scene.add(b.mesh);
+    dropBomb(owner, target, guided, from) {
+      const b = { pos: from ? from.clone() : owner.pos.clone().add(new T.Vector3(0, -2, 0)), vel: owner.vel.clone().add(new T.Vector3(0, -2, 0)), target, guided, life: 120 };
+      b.mesh = W.makeBomb ? W.makeBomb(guided) : new T.Group(); this.scene.add(b.mesh);
       this.bombs.push(b);
       return b;
     }
@@ -437,7 +438,10 @@
       for (let i = this.missiles.length - 1; i >= 0; i--) {
         const m = this.missiles[i];
         m.life -= dt; m.age += dt;
-        if (m.age < 6) m.speed = Math.min(950, m.speed + 300 * dt); else m.speed -= 45 * dt;
+        const burning = m.age > 0.35 && m.age < 6;
+        if (m.age < 0.35) { m.vel.y -= 9.8 * dt; m.pos.addScaledVector(m.vel, dt); m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().sub(m.owner.fwd || m.vel)); continue; }
+        if (m.glow) m.glow.visible = burning;
+        if (burning) m.speed = Math.min(950, m.speed + 300 * dt); else m.speed -= 45 * dt;
         if (m.age > 6 && m.speed < 220) m.target = null;
         let dir = m.vel.clone().normalize();
         if (m.target && m.target.alive) {
@@ -448,8 +452,8 @@
         }
         m.vel.copy(dir).multiplyScalar(m.speed);
         m.pos.addScaledVector(m.vel, dt);
-        m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().add(m.vel));
-        if (Math.random() < 0.8) this.world.puff(m.pos.clone(), 0xeeeeee, 1.5, 2.2);
+        m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().sub(m.vel));
+        if (burning && Math.random() < 0.9) this.world.puff(m.pos.clone().addScaledVector(m.vel, -dt * 0.5), 0xeeeeee, 1.3, 3.2);
         if (m.pos.y < this.world.groundHeight(m.pos.x, m.pos.z)) { this.world.explosion(m.pos, 0.4); m.life = 0; }
         if (m.life <= 0) { this.scene.remove(m.mesh); this.missiles.splice(i, 1); }
       }
@@ -466,7 +470,7 @@
           b.vel.add(need);
         }
         b.pos.addScaledVector(b.vel, dt);
-        b.mesh.position.copy(b.pos); b.mesh.lookAt(b.pos.clone().add(b.vel));
+        b.mesh.position.copy(b.pos); b.mesh.lookAt(b.pos.clone().sub(b.vel));
         const gh = this.world.groundHeight(b.pos.x, b.pos.z);
         if (b.pos.y <= gh + 0.5) {
           this.world.explosion(b.pos.clone().setY(gh + 2), 1.5);

@@ -1,6 +1,6 @@
 // Starts every training exercise and every squadron mission type for a few simulated seconds.
 module.exports = async ({ js, sleep }) => {
-  await sleep(3500);
+  for (let i = 0; i < 120; i++) { if (await js('!!(WOS.app && WOS.app.flight)')) break; await sleep(1000); }
   console.log(await js(`(()=>{
     const W=WOS, f=W.app.flight, out=[]; let n=0;
     const inp={pitch:0,roll:0,yaw:0,fire:false,throttle:null,throttleDelta:0};

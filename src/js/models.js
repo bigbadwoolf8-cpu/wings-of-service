@@ -291,7 +291,7 @@
       [1, -1].forEach(sx => {
         const target = sx > 0 ? d.r : d.l;
         const pyl = box(0.08, 0.24, Math.min(1.4, chord * 0.5), 0x8a9096); pyl.position.set(sx * x, yb - 0.1, z); target.add(pyl);
-        const m = kind === 'aam' ? missileMesh() : bombMesh();
+        const m = kind === 'aam' ? (W.makeAAM ? W.makeAAM(frac > 0.85 ? 'srm' : 'mrm') : missileMesh()) : (W.makeBomb ? W.makeBomb(!!ac.guided) : bombMesh());
         m.position.set(sx * x, yb - (kind === 'aam' ? 0.3 : 0.42), z + 0.1); target.add(m);
         stores[kind].push(m);
       });

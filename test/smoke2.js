@@ -1,6 +1,6 @@
 // Free roam (every start) and developer-mode pairings for a few simulated seconds each
 module.exports = async ({ js, sleep }) => {
-  await sleep(3500);
+  for (let i = 0; i < 120; i++) { if (await js('!!(WOS.app && WOS.app.flight)')) break; await sleep(1000); }
   console.log(await js(`(()=>{
     const W=WOS, f=W.app.flight, out=[]; let n=0;
     const inp={pitch:0,roll:0,yaw:0,fire:false,throttle:null,throttleDelta:0};
@@ -9,6 +9,7 @@ module.exports = async ({ js, sleep }) => {
         if (f.catReady) { f.plane.throttle=1; f.catReady=false; f.plane.launchCat(o.ac.vs*1.25+8); }
         if (f.deckRunReady) { f.plane.throttle=1; f.deckRunReady=false; f.plane.holdBrake=false; }
         for(let i=0;i<60;i++){ f.frame(1/15, inp, true); if(f.ended) break; }
+        f.camMode=1; f.updateCamera(0.05,true); f.cloudEffects(0.05); f.camMode=0; f.updateCamera(0.05,true); if (f.ammo.aam>0) { const p=f.hideStore('aam'); f.weapons.fireMissile(f.plane,null,undefined,p); } if (f.ammo.bombs>0) { const p=f.hideStore('bomb'); f.weapons.dropBomb(f.plane,null,false,p); } for(let i=0;i<10;i++) f.frame(1/15, inp, true);
         f.camMode=1; f.updateCamera(0.05,true); f.camMode=0; f.updateCamera(0.05,true);
       } catch(x){ err=x.stack.split('\\n').slice(0,3).join(' | '); }
       if (err || f.plane.crashed || f.ended) out.push(label+': '+(err||('crashed '+f.plane.crashReason+' ended '+f.ended)));
