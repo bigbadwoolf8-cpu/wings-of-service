@@ -25,10 +25,16 @@
     TD.materials = take(hdr.material.n * hdr.material.n * 4 * 4); TD.matN = hdr.material.n;
     if (hdr.order.indexOf('contAO') >= 0) { TD.cont.ao = take(C.n * C.n); TD.region.ao = take(R.n * R.n); }
     if (hdr.flats) {
-      FLATS = hdr.flats.map(f => ({ x: f.x, z: f.z, hx: f.hx, hz: f.hz, blend: f.blend, elev: f.elev }));
+      FLATS = hdr.flats.map(f => ({ x: f.x, z: f.z, hx: f.hx, hz: f.hz, blend: f.blend, elev: f.elev, name: f.name }));
       const names = ['Kestrel Field', 'Harrow Field', 'Brennan Field', 'Corran Field'];
-      W.AIRFIELDS = FLATS.slice(2).map((f, i) => ({ name: names[i] || 'Field ' + (i + 1), x: f.x, z: f.z, elev: f.elev, len: 3000, width: 45, south: f.z + 1500, north: f.z - 1500 }));
+      W.AIRFIELDS = FLATS.slice(2).map((f, i) => ({ name: f.name ? f.name.replace(/_/g, ' ') : (names[i] || 'Field ' + (i + 1)), x: f.x, z: f.z, elev: f.elev, len: 3000, width: 45, south: f.z + 1500, north: f.z - 1500 }));
+      // home runway and weapons range follow the baked flats (real terrain moves them)
+      W.RUNWAY.elev = FLATS[0].elev; W.FIELD_ELEV = FLATS[0].elev;
+      W.RANGE = { x: FLATS[1].x, z: FLATS[1].z, elev: FLATS[1].elev };
     }
+    W.SEA = hdr.sea || 1;                      // +1 open sea to the east of the base, -1 to the west
+    W.CARRIER_POS = hdr.carrier || { x: 32000, z: 4000 };
+    W.REAL_TERRAIN = !!(hdr.flats && hdr.sea === -1);
     TD.ready = true;
   };
 
@@ -208,6 +214,7 @@ vec4 texNT(sampler2D t, vec2 uv, float k) {
   return mix(ca, cb, smoothstep(0.2, 0.8, f - 0.1 * dot(ca - cb, vec4(1.0))));
 }
 vec3 decN(vec4 i) { vec2 n = i.xy * 2.0 - 1.0; return vec3(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+/*FLATMASK*/
 void main() {
   #include <logdepthbuf_fragment>
   vec2 p = vW.xz;
@@ -226,8 +233,7 @@ void main() {
   // detail slopes (same amplitudes as the height function)
   float hb = vH;
   float a1 = (3.0 + 7.0 * smoothT(40.0, 1200.0, hb));
-  vec2 fd = p - vec2(300.0, 0.0); vec2 d1 = max(abs(fd) - vec2(1600.0, 2800.0), 0.0); vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0), 0.0);
-  float fm = smoothT(0.0, 2500.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
+  float fm = flatMask(p);
   vec4 dt1 = texture2D(tDetail, p * 0.5 / 512.0);
   g += (dt1.yz * 2.0 - 1.0) / 8.0 * a1 * fm * 0.5 * (1.0 - smoothT(4000.0, 9000.0, dist));
   float a2 = 60.0 * (1.0 - w) * smoothT(0.0, 300.0, hb);

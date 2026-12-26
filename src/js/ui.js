@@ -149,7 +149,7 @@
             <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 3.0 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 3.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
       this.on('#new', () => this.slots(true));
@@ -505,6 +505,8 @@
         <div class="brief"><h2>Credits</h2>
         <div class="card"><h3>3D aircraft models</h3><p class="small muted">Models downloaded from Sketchfab and used under their authors' licences. Liveries are the authors' own. Aircraft without a model here use the game's built-in shapes.</p>
         <table class="credits"><tr><th>Model</th><th>Author</th><th>Licence</th><th>Source</th></tr>${rows}</table></div>
+        <div class="card"><h3>Terrain</h3><p class="small">Real terrain of western Maharashtra from the Copernicus GLO-30 Digital Elevation Model (via OpenTopography): © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>
+        <div class="card"><h3>Sounds</h3><p class="small">Engine recordings from freesound.org: "F16 fighter and Hercules C-130H" by klankbeeld (#703104), "Airplane turboprop outside perspective 2" by saladsounds (#828952), "Bombardier Dash 8-300 landing" by pack489 (#399372), each under the licence shown on its freesound page.</p></div>
         <div class="card"><h3>Software</h3><p class="small">Three.js (MIT) · Electron (MIT) · glTF-Transform (MIT) · meshoptimizer (MIT)</p></div>
         <div class="row"><button class="btn primary" id="back">Back</button></div></div>`);
       this.on('#back', () => this.title());

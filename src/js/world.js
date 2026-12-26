@@ -41,7 +41,7 @@
     return out;
   };
   W.inTown = function (x, z, pad) { return W.townsNear(x, z, 1500).some(t => Math.hypot(t.x - x, t.z - z) < t.r + (pad || 0)); };
-  function onRunwayArea(x, z) { return x > -480 && x < 1460 && Math.abs(z) < 2450; }
+  function onRunwayArea(x, z) { return x > -480 && x < 1460 && Math.abs(z) < 2450 || Math.hypot(x - W.RANGE.x, z - W.RANGE.z) < 1400; }
 
   // ---------- Tree billboards: two crossed quads with a painted canopy (broadleaf | conifer atlas) ----------
   let treeAssets = null;
@@ -474,7 +474,7 @@ void main() {
       this.fclp = { z0 };
     }
     addCarrier(cfg) {
-      this.carrier = new Carrier(this.scene, cfg, 32000, 4000);
+      this.carrier = new Carrier(this.scene, cfg, (W.CARRIER_POS || { x: 32000 }).x, (W.CARRIER_POS || { z: 4000 }).z);
       this.wind.set(0, 0, 9); // wind from the north, towards +Z; carrier steams into it
       return this.carrier;
     }

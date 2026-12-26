@@ -1,4 +1,5 @@
-// Synthesised audio (no sound files needed) and the radio: instructor / commander / wingman voices.
+// Engine sound from recorded loops (jet, turboprop, four-engine turboprop, cabin) layered over a
+// synthesised bed, the effects, and the radio: instructor / commander / wingman voices.
 'use strict';
 (function () {
   const W = window.WOS;
@@ -29,19 +30,51 @@
       // radio static bed while someone is talking
       this.stat = loop('bandpass', 2200, 0.6);
       if (window.speechSynthesis) { const lv = () => { this.voices = speechSynthesis.getVoices(); }; lv(); speechSynthesis.onvoiceschanged = lv; }
+      // recorded engine loops go through their own bus, muffled when heard from inside the cockpit
+      this.engLP = c.createBiquadFilter(); this.engLP.type = 'lowpass'; this.engLP.frequency.value = 18000; this.engLP.Q.value = 0.5;
+      this.engBus = c.createGain(); this.engBus.gain.value = 1; this.engBus.connect(this.engLP); this.engLP.connect(this.master);
+      this.loops = {};
+      this.loadLoops();
+    }
+    async loadLoops() {
+      if (!window.wosAPI || !window.wosAPI.sound) return;
+      for (const k of ['jet', 'prop', 'heavyprop', 'cabin']) {
+        try {
+          const u8 = await window.wosAPI.sound(k + '.ogg'); if (!u8) continue;
+          const buf = await this.ctx.decodeAudioData(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
+          const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true;
+          const g = this.ctx.createGain(); g.gain.value = 0; s.connect(g); g.connect(this.engBus);
+          s.start(0, Math.random() * buf.duration);
+          this.loops[k] = { s, g };
+        } catch (e) { console.warn('sound ' + k, e); }
+      }
     }
     setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v * 1.6; }
-    engine(throttle, prop, speed, ab, on) {
+    // info: { heavy: more than one engine, inside: cockpit view }
+    engine(throttle, prop, speed, ab, on, info) {
       if (!this.ctx) return;
-      const t = this.ctx.currentTime, k = 0.12;
-      this.eng.g.gain.setTargetAtTime(on ? 0.22 + throttle * 0.45 : 0, t, k);
+      info = info || {};
+      const t = this.ctx.currentTime, k = 0.12, L = this.loops, rec = !!(L.jet || L.prop);
+      const syn = rec ? 0.35 : 1;
+      this.eng.g.gain.setTargetAtTime(on ? (0.22 + throttle * 0.45) * syn : 0, t, k);
       this.eng.f.frequency.setTargetAtTime(prop ? 140 + throttle * 260 : 280 + throttle * 1100, t, k);
-      this.whineG.gain.setTargetAtTime(on && !prop ? 0.012 + throttle * 0.03 : 0, t, k);
+      this.whineG.gain.setTargetAtTime(on && !prop ? (0.012 + throttle * 0.03) * (rec ? 0.6 : 1) : 0, t, k);
       this.whine.frequency.setTargetAtTime(1800 + throttle * 2600, t, 0.3);
-      this.rumble.g.gain.setTargetAtTime(on ? (ab ? 0.9 : 0.15 + throttle * 0.3) : 0, t, k);
-      this.oscG.gain.setTargetAtTime(on ? (prop ? 0.16 + throttle * 0.14 : 0.05) : 0, t, k);
+      this.rumble.g.gain.setTargetAtTime(on ? (ab ? 0.9 : (0.15 + throttle * 0.3) * syn) : 0, t, k);
+      this.oscG.gain.setTargetAtTime(on ? (prop ? 0.16 + throttle * 0.14 : 0.05) * syn : 0, t, k);
       this.osc.frequency.setTargetAtTime(prop ? 48 + throttle * 60 : 80 + throttle * 150, t, k);
-      this.wind.g.gain.setTargetAtTime(on ? Math.min(0.32, speed / 1300) : 0, t, 0.2);
+      this.wind.g.gain.setTargetAtTime(on ? Math.min(0.32, speed / 1300) * (info.inside ? 0.6 : 1) : 0, t, 0.2);
+      if (rec) {
+        const set = (key, gain, rate) => { const l = L[key]; if (!l) return; l.g.gain.setTargetAtTime(gain, t, 0.15); if (rate) l.s.playbackRate.setTargetAtTime(rate, t, 0.25); };
+        const kind = !prop ? 'jet' : info.heavy ? 'heavyprop' : 'prop';
+        const lvl = on ? 0.45 + throttle * 0.85 + (ab ? 0.35 : 0) : 0;
+        set('jet', kind === 'jet' ? lvl : 0, 0.78 + throttle * 0.42 + (ab ? 0.08 : 0));
+        set('prop', kind === 'prop' ? lvl : 0, 0.82 + throttle * 0.32);
+        set('heavyprop', kind === 'heavyprop' ? lvl : 0, 0.85 + throttle * 0.25);
+        set('cabin', on && info.inside && (info.heavy || prop) ? 0.35 + throttle * 0.35 : 0, 0.9 + throttle * 0.15);
+        this.engLP.frequency.setTargetAtTime(info.inside ? 1400 : 18000, t, 0.1);
+        this.engBus.gain.setTargetAtTime(info.inside ? 0.7 : 1, t, 0.1);
+      }
     }
     warning(kind) {
       if (!this.ctx) return;

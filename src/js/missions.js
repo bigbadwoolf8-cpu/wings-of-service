@@ -6,6 +6,9 @@
   const D2R = Math.PI / 180;
   const clamp = W.clamp;
   const R = () => W.RUNWAY;
+  // mission geometry was laid out with the sea to the east; on a map with the sea to the west the
+  // east-west coordinates of sea and land objectives are mirrored
+  const SX = v => v * (W.SEA || 1);
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const ftm = ft => ft / 3.28084;
@@ -548,14 +551,14 @@
     id: 'MISSILE', phase: 'advanced', name: 'Missile range: target drones',
     brief: 'Live firing against three target drones over the sea range. Lock each drone and fire. You have five training missiles.',
     tips: ['X fires the selected weapon, R changes weapon, T changes target.', 'Keep the target near the centre for about a second until LOCK shows, then fire.'],
-    start: 'air', startOpts: { x: 9000, z: -2000, alt: 3000, hdg: 70 },
+    start: 'air', get startOpts() { return { x: SX(9000), z: -2000, alt: 3000, hdg: W.SEA < 0 ? 290 : 70 }; },
     setup(ctx) {
       ctx.title = 'Missile range'; ctx.f.ammo.aam = 5; ctx.f.opts.ac = Object.assign({}, ctx.f.opts.ac, { aam: 5 }); ctx.f.weaponSel = 'aam';
       ctx.state.k = 0;
-      for (let i = 0; i < 3; i++) { const d = ctx.ai('TDRONE', { pos: new T.Vector3(22000 + i * 2500, 2600 + i * 400, -4000 + i * 3500), hdg: 200 + i * 30, speed: 140, hostile: true, label: 'DRONE ' + (i + 1), turn: 4 }); d.update = function (dt) { this.flyToward(new T.Vector3(24000 + Math.sin(ctx.time * 0.05 + i) * 6000, 2600 + i * 400, Math.cos(ctx.time * 0.05 + i) * 6000), 140, dt, 4); }; }
+      for (let i = 0; i < 3; i++) { const d = ctx.ai('TDRONE', { pos: new T.Vector3(SX(22000 + i * 2500), 2600 + i * 400, -4000 + i * 3500), hdg: W.SEA < 0 ? 160 - i * 30 : 200 + i * 30, speed: 140, hostile: true, label: 'DRONE ' + (i + 1), turn: 4 }); d.update = function (dt) { this.flyToward(new T.Vector3(SX(24000) + Math.sin(ctx.time * 0.05 + i) * 6000, 2600 + i * 400, Math.cos(ctx.time * 0.05 + i) * 6000), 140, dt, 4); }; }
       ctx.o1 = ctx.obj('Destroy 3 target drones (0)', 100);
       ctx.mapRange = 30000;
-      ctx.say('Range is hot. Three drones bearing east.');
+      ctx.say('Range is hot. Three drones bearing ' + (W.SEA < 0 ? 'west' : 'east') + '.');
     },
     update(ctx) {
       const S = ctx.state;
@@ -813,7 +816,7 @@
     setup(ctx) {
       ctx.title = 'Final checkride'; const G = W.RANGE;
       ctx.f.ammo.gun = 500; ctx.f.weaponSel = 'gun'; ctx.lowFloor = ftm(250);
-      const pts = [new T.Vector3(3000, 0, -7000), new T.Vector3(-2000, 0, -15000), new T.Vector3(-9000, 0, -16000)].map(p => p.setY(W.terrainHeight(p.x, p.z) + ftm(500)));
+      const pts = [new T.Vector3(SX(3000), 0, -7000), new T.Vector3(SX(-2000), 0, -15000), new T.Vector3(SX(-9000), 0, -16000)].map(p => p.setY(W.terrainHeight(p.x, p.z) + ftm(500)));
       ctx.state.wp = null; ctx.state.pts = pts; ctx.state.k = 0;
       ctx.o0 = ctx.obj('Take off', 10);
       ctx.o1 = ctx.obj('Low-level route (3 points)', 25);
@@ -999,7 +1002,7 @@
   GEN.cap = function (ac, lvl) {
     const n = Math.min(4, 2 + Math.floor(lvl / 3));
     return missionBase({
-      kind: 'cap', name: 'Combat air patrol', brief: n + ' hostile fighters are inbound from the east. Intercept and destroy them, then recover.' + (wingmenFor(ac, lvl) ? ' You lead a ' + (wingmenFor(ac, lvl) + 1) + '-ship flight.' : ''),
+      kind: 'cap', name: 'Combat air patrol', brief: n + ' hostile fighters are inbound from the ' + (W.SEA < 0 ? 'west' : 'east') + '. Intercept and destroy them, then recover.' + (wingmenFor(ac, lvl) ? ' You lead a ' + (wingmenFor(ac, lvl) + 1) + '-ship flight.' : ''),
       tips: ['Missiles: wait for LOCK, then X. Guns: Space with the amber cue on the target.', 'Countermeasures: L (gamepad: D-pad down). Turn hard across an incoming missile.', 'Wingmen: F1 attack my target, F2 engage at will, F3 rejoin (gamepad: right-stick click cycles).'],
       carrier: ac.carrier, start: ac.carrier ? 'carrier' : 'runway',
       setup(ctx) {
@@ -1007,7 +1010,7 @@
         ctx.state.k = 0; ctx.state.n = n;
         const base = ctx.carrier ? ctx.carrier.pos.clone() : new T.Vector3(0, 0, 0);
         for (let i = 0; i < n; i++) {
-          const b = ctx.ai('BANDIT', { pos: base.clone().add(new T.Vector3(45000 + i * 1500, 5500 + i * 300, -10000 + i * 2500)), hdg: 260, speed: 220, hostile: true, label: 'BANDIT', turn: 9 + lvl * 0.4 });
+          const b = ctx.ai('BANDIT', { pos: base.clone().add(new T.Vector3(SX(45000 + i * 1500), 5500 + i * 300, -10000 + i * 2500)), hdg: W.SEA < 0 ? 100 : 260, speed: 220, hostile: true, label: 'BANDIT', turn: 9 + lvl * 0.4 });
           b.mslT = 25 + i * 8;
           b.update = function (dt) {
             this.retarget = (this.retarget || 0) - dt;
@@ -1045,14 +1048,14 @@
     const dist = bomber ? 55000 : 30000;
     return missionBase({
       kind: 'strike', night, name: night ? 'Night precision strike' : (ac.role === 'attack' ? 'Close air support' : 'Strike'),
-      brief: (night ? 'Under darkness, destroy ' : 'Destroy ') + n + ' targets at a site ' + Math.round(dist / 1852) + ' NM north-west. Air defences are active' + (ac.role === 'stealth' ? ', but your signature shrinks their radar range' : '') + '. Stay below 360 ft to hide from radar, or stay out of the red rings.',
+      brief: (night ? 'Under darkness, destroy ' : 'Destroy ') + n + ' targets at a site ' + Math.round(dist / 1852) + ' NM north-' + (W.SEA < 0 ? 'east' : 'west') + '. Air defences are active' + (ac.role === 'stealth' ? ', but your signature shrinks their radar range' : '') + '. Stay below 360 ft to hide from radar, or stay out of the red rings.',
       tips: ['Bombs: R to select, T to designate, X to release. Guided weapons steer to the designated target.', 'CCIP (amber circle) shows where an unguided bomb will hit.', 'Wingmen: F1 attack my target, F2 engage at will, F3 rejoin (gamepad: right-stick click cycles).'],
       carrier: ac.carrier, start: ac.carrier ? 'carrier' : 'runway',
       setup(ctx) {
         ctx.title = this.name; ctx.mapRange = 50000;
         if (['F117', 'B2', 'F22', 'F35A', 'F35B', 'F35C', 'F35BRN', 'SU57'].includes(ac.id)) ctx.stealthFactor = 0.3;
         const base = ctx.carrier ? ctx.carrier.pos.clone() : new T.Vector3(0, 0, 0);
-        const tx = Math.min(base.x - dist * 0.6, -8000), tz = base.z - dist * 0.8;
+        const tx = W.SEA < 0 ? Math.max(base.x + dist * 0.6, 8000) : Math.min(base.x - dist * 0.6, -8000), tz = base.z - dist * 0.8;
         ctx.state.k = 0; ctx.state.n = n;
         for (let i = 0; i < n; i++) ctx.target(pick(['building', 'hangar', 'vehicle', 'truck']), tx + (i % 3) * 180 - 180, tz + Math.floor(i / 3) * 200, { label: 'TGT', health: 60 });
         const nThreat = Math.min(4, 1 + Math.floor(lvl / 2));
@@ -1095,14 +1098,14 @@
         ctx.title = this.name; ctx.mapRange = hi ? 120000 : 50000;
         ctx.state.k = 0;
         if (orbit) {
-          ctx.state.box = new T.Vector3(-30000, 9000, -30000);
+          ctx.state.box = new T.Vector3(SX(-30000), 9000, -30000);
           ctx.marker(ctx.state.box, 'COLLECTION BOX', 'wp');
-          ctx.threat(-55000, -45000, 18000, { marker: false }); ctx.threat(-50000, -10000, 15000, { marker: false });
+          ctx.threat(SX(-55000), -45000, 18000, { marker: false }); ctx.threat(SX(-50000), -10000, 15000, { marker: false });
           ctx.state.inT = 0;
           ctx.o1 = ctx.obj('Hold in the collection box 4:00 (0:00)', 80);
         } else {
           const far = hi ? 3.2 : 1;
-          ctx.state.pts = [new T.Vector3(-15000, 0, -25000), new T.Vector3(-30000, 0, -32000), new T.Vector3(-38000, 0, -18000), new T.Vector3(-25000, 0, -8000)].map(p => p.multiplyScalar(far).setY(hi || 2000));
+          ctx.state.pts = [new T.Vector3(-15000, 0, -25000), new T.Vector3(-30000, 0, -32000), new T.Vector3(-38000, 0, -18000), new T.Vector3(-25000, 0, -8000)].map(p => p.multiplyScalar(far).setX(SX(p.x)).setY(hi || 2000));
           ctx.state.marks = ctx.state.pts.map((p, i) => ctx.marker(p, 'PHOTO ' + (i + 1), 'wp'));
           ctx.state.done = [false, false, false, false];
           ctx.state.pts.forEach(p => ctx.threat(p.x + rnd(-6000, 6000), p.z + rnd(-6000, 6000), 14000));
@@ -1185,7 +1188,7 @@
       tips: ['Slow down early with flaps. The load lands slightly beyond the release point.', 'J releases the load.'],
       setup(ctx) {
         ctx.title = 'Airdrop'; ctx.mapRange = 40000;
-        const dz = ctx.state.dz = new T.Vector3(-12000, 0, -22000); dz.y = W.terrainHeight(dz.x, dz.z);
+        const dz = ctx.state.dz = new T.Vector3(SX(-12000), 0, -22000); dz.y = W.terrainHeight(dz.x, dz.z);
         ctx.target('dz', dz.x, dz.z, { marker: false, hostile: false });
         ctx.state.mk = ctx.marker(dz, 'DZ', 'wp', W.HUDCOL.AMBER);
         ctx.state.drops = 0;
@@ -1224,10 +1227,10 @@
       setup(ctx) {
         ctx.title = this.name; ctx.mapRange = 40000;
         const base = ctx.carrier ? ctx.carrier.pos.clone() : new T.Vector3();
-        const c = ctx.state.c = base.clone().add(new T.Vector3(-18000, drone ? ftm(13000) : 8000, -25000));
+        const c = ctx.state.c = base.clone().add(new T.Vector3(SX(-18000), drone ? ftm(13000) : 8000, -25000));
         ctx.marker(c, 'STATION', 'wp');
         ctx.state.inT = 0;
-        if (!drone) { ctx.threat(c.x - 26000, c.z - 15000, 16000, { marker: false }); }
+        if (!drone) { ctx.threat(c.x - SX(26000), c.z - 15000, 16000, { marker: false }); }
         else { ctx.state.tgt = ctx.target('truck', c.x + 400, c.z + 300, { label: 'HVT', health: 30 }); ctx.state.tgt.hostile = false; ctx.f.ammo.bombs = Math.max(2, ac.bombs); ctx.f.weaponSel = 'bomb'; }
         ctx.o1 = ctx.obj('Hold station (0:00 / ' + (drone ? '3:00' : '4:00') + ')', drone ? 40 : 80);
         if (drone) ctx.o3 = ctx.obj('Strike the target when cleared', 40);
@@ -1263,7 +1266,7 @@
         const S = ctx.state; S.contacts = [];
         const subIdx = Math.floor(Math.random() * 3);
         for (let i = 0; i < 3; i++) {
-          const x = 30000 + rnd(5000, 25000), z = -20000 + i * 18000 + rnd(-4000, 4000);
+          const x = SX(30000 + rnd(5000, 25000)), z = -20000 + i * 18000 + rnd(-4000, 4000);
           const t = ctx.target(i === subIdx ? 'sub' : 'ship', x, z, { marker: false, hostile: false, label: 'CONTACT' });
           t.isSub = i === subIdx; t.classified = false;
           t.mk = ctx.marker(t.pos, 'CONTACT ' + String.fromCharCode(65 + i), 'wp', W.HUDCOL.AMBER);
@@ -1311,7 +1314,7 @@
       setup(ctx) {
         ctx.title = 'Logistics'; ctx.mapRange = 60000;
         const a = ftm(18000);
-        ctx.state.wp = wpSeq(ctx, [new T.Vector3(-25000, a, -40000), new T.Vector3(-45000, a, 0)], { radius: 2500, prefix: 'POINT ' });
+        ctx.state.wp = wpSeq(ctx, [new T.Vector3(SX(-25000), a, -40000), new T.Vector3(SX(-45000), a, 0)], { radius: 2500, prefix: 'POINT ' });
         ctx.o1 = ctx.obj('Fly the route', 40); ctx.o2 = ctx.obj('Land smoothly at base', 60);
       },
       update(ctx, dt) {

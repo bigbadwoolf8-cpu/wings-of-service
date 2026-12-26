@@ -1,7 +1,7 @@
 // Renders each imported model: side, rear, top and the pilot's eye view, with markers.
 module.exports = async ({ js, sleep, shot }) => {
   await sleep(3000);
-  for (let i = 0; i < 60; i++) { const n = await js('Object.keys(WOS.GLTF).length'); if (n >= 20) break; await sleep(1000); }
+  for (let i = 0; i < 60; i++) { const n = await js('Object.keys(WOS.GLTF).length >= Object.keys(WOS.GLTF_CFG).length'); if (n) break; await sleep(1000); }
   const keys = (process.env.KEYS || Object.keys(require('../src/js/gltfmodels.js') || {}).join(',')).split(',').filter(Boolean);
   await js(`(()=>{ const T=THREE, c=document.createElement('canvas'); c.width=1400; c.height=820; c.style.cssText='position:fixed;left:0;top:0;z-index:999'; document.body.appendChild(c);
     const r=new T.WebGLRenderer({canvas:c, antialias:true}); r.toneMapping=T.ACESFilmicToneMapping; r.outputColorSpace=T.SRGBColorSpace; window._mr=r; window._menv=WOS.makeEnv(r,false); return 1; })()`);

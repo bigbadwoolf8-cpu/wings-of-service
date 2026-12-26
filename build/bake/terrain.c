@@ -62,6 +62,8 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : v > b
 #define FIELD_ELEV 40.0f
 typedef struct { float x, z, hx, hz, elev, blend; } Flat;
 // home base, weapons range, then the outlying airfields chosen from the continental map
+static char FLATNAME[8][64];
+static float CARX = 32000, CARZ = 4000; static int SEA = 1;
 static Flat FLATS[8] = { { 300, 0, 1600, 2800, FIELD_ELEV, 2500 }, { -7000, -11000, 1200, 1200, 60, 1500 } };
 static int NFLAT = 2;
 static float flatMix(float x, float z, float h) {
@@ -317,10 +319,96 @@ static int lockRegion(const Grid *g, int x, int y) {
 }
 static void put(FILE *f, const void *p, size_t n) { fwrite(p, 1, n, f); size_t pad = (16 - n % 16) % 16; static const char z[16] = { 0 }; fwrite(z, 1, pad, f); }
 
+static int pack(const char *out, Grid *C, Grid *Rg) {
+  const int NC = C->n, NR = Rg->n; (void)NC; (void)NR;
+  // ---- detail tile: 512 x 2 m, tileable, R = height, GB = gradient, A = variation
+  const int ND = 512; unsigned char *det = malloc(ND * ND * 4); float *dh = malloc(ND * ND * 4);
+  for (int y = 0; y < ND; y++) for (int x = 0; x < ND; x++) {
+    float u = x / (float)ND * 16, v = y / (float)ND * 16;
+    float r = 0, amp = 0.5f, w = 1, nsum = 0; int p = 16;
+    for (int i = 0; i < 5; i++) { float q = 1 - fabsf(gnoise(u, v, 900 + i, p)); q = q * q * w; w = fminf(1, q * 2); r += q * amp; nsum += amp; amp *= 0.5f; u *= 2; v *= 2; p *= 2; }
+    dh[y * ND + x] = r / nsum + 0.35f * pfbm(x / (float)ND * 8, y / (float)ND * 8, 950, 3, 8);
+  }
+  float mn = 1e9f, mx = -1e9f; for (int i = 0; i < ND * ND; i++) { mn = fminf(mn, dh[i]); mx = fmaxf(mx, dh[i]); }
+  for (int y = 0; y < ND; y++) for (int x = 0; x < ND; x++) {
+    float hv = (dh[y * ND + x] - mn) / (mx - mn);
+    float gx = (dh[y * ND + (x + 1) % ND] - dh[y * ND + (x + ND - 1) % ND]) / (mx - mn) * 0.5f;
+    float gz = (dh[((y + 1) % ND) * ND + x] - dh[((y + ND - 1) % ND) * ND + x]) / (mx - mn) * 0.5f;
+    unsigned char *o = det + ((size_t)y * ND + x) * 4;
+    o[0] = (unsigned char)(hv * 255 + 0.5f); o[1] = (unsigned char)clampf(127.5f + gx * 127.5f * 8, 0, 255); o[2] = (unsigned char)clampf(127.5f + gz * 127.5f * 8, 0, 255);
+    o[3] = (unsigned char)clampf((pfbm(x / (float)ND * 4, y / (float)ND * 4, 970, 4, 4) * 0.5f + 0.5f) * 255, 0, 255);
+  }
+  // ---- materials
+  unsigned char *mats = malloc((size_t)MS * MS * 4 * 4);
+  for (int k = 0; k < 4; k++) { fprintf(stderr, "material %d\n", k); material(mats + (size_t)k * MS * MS * 4, k); }
+
+  // ---- pack: heights as uint16 decimetres offset by 4000 m
+  unsigned char *cInfo = malloc((size_t)(size_t)C->n * C->n * 4), *rInfo = malloc((size_t)(size_t)Rg->n * Rg->n * 4);
+  normals_info(C, cInfo, 60, 10); normals_info(Rg, rInfo, 40, 9);
+  uint16_t *cH = malloc((size_t)(size_t)C->n * C->n * 2), *rH = malloc((size_t)(size_t)Rg->n * Rg->n * 2);
+  for (long i = 0; i < (long)(size_t)C->n * C->n; i++) cH[i] = (uint16_t)clampf(roundf((C->h[i] + 1500) * 10), 0, 65535);
+  for (long i = 0; i < (long)(size_t)Rg->n * Rg->n; i++) rH[i] = (uint16_t)clampf(roundf((Rg->h[i] + 1500) * 10), 0, 65535);
+  unsigned char *cAO = malloc((size_t)(size_t)C->n * C->n), *rAO = malloc((size_t)(size_t)Rg->n * Rg->n);
+  fprintf(stderr, "ambient occlusion\n");
+  bake_ao(C, cAO, 1200); bake_ao(Rg, rAO, 90);
+  FILE *f = fopen(out, "wb");
+  char fl[2400] = "["; for (int i = 0; i < NFLAT; i++) { char b[260]; snprintf(b, sizeof b, "%s{\"x\":%g,\"z\":%g,\"hx\":%g,\"hz\":%g,\"elev\":%g,\"blend\":%g,\"name\":\"%s\"}", i ? "," : "", FLATS[i].x, FLATS[i].z, FLATS[i].hx, FLATS[i].hz, FLATS[i].elev, FLATS[i].blend, FLATNAME[i]); strcat(fl, b); } strcat(fl, "]");
+  char hdr[4000];
+  int hl = snprintf(hdr, sizeof hdr,
+    "{\"version\":3,\"sea\":%d,\"carrier\":{\"x\":%g,\"z\":%g},\"flats\":%s,\"hOffset\":1500,\"hScale\":0.1,"
+    "\"cont\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g},"
+    "\"region\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g,\"fade\":4000},"
+    "\"detail\":{\"n\":%d,\"cell\":2},\"material\":{\"n\":%d,\"count\":4},"
+    "\"order\":[\"contH\",\"contInfo\",\"regionH\",\"regionInfo\",\"detail\",\"materials\",\"contAO\",\"regionAO\"]}",
+    SEA, CARX, CARZ, fl, C->n, C->cell, C->ox, C->oz, Rg->n, Rg->cell, Rg->ox, Rg->oz, ND, MS);
+  uint32_t L = (uint32_t)hl; fwrite("WOST", 1, 4, f); fwrite(&L, 4, 1, f); fwrite(hdr, 1, hl, f);
+  long pos = 8 + hl; char z[16] = { 0 }; fwrite(z, 1, (16 - pos % 16) % 16, f);
+  put(f, cH, (size_t)(size_t)C->n * C->n * 2); put(f, cInfo, (size_t)(size_t)C->n * C->n * 4);
+  put(f, rH, (size_t)(size_t)Rg->n * Rg->n * 2); put(f, rInfo, (size_t)(size_t)Rg->n * Rg->n * 4);
+  put(f, det, (size_t)ND * ND * 4); put(f, mats, (size_t)MS * MS * 4 * 4);
+  put(f, cAO, (size_t)(size_t)C->n * C->n); put(f, rAO, (size_t)(size_t)Rg->n * Rg->n);
+  fclose(f);
+  float hmin = 1e9f, hmax = -1e9f; for (long i = 0; i < (long)NR * NR; i++) { hmin = fminf(hmin, Rg->h[i]); hmax = fmaxf(hmax, Rg->h[i]); }
+  fprintf(stderr, "done: region h %.0f..%.0f m\n", hmin, hmax);
+  return 0;
+}
+
+static float *readf(const char *dir, const char *name, size_t n) {
+  char p[600]; snprintf(p, sizeof p, "%s/%s", dir, name); FILE *f = fopen(p, "rb"); if (!f) { fprintf(stderr, "missing %s\n", p); exit(1); }
+  float *a = malloc(n * 4); if (fread(a, 4, n, f) != n) { fprintf(stderr, "short %s\n", p); exit(1); } fclose(f); return a;
+}
+// Real terrain: heights come from the resampled DEM; erosion runs on a copy only to find the
+// drainage (flow) and sediment maps the shader uses, the real heights are kept.
+static int main_dem(const char *out, const char *prev, const char *dir) {
+  char path[600];
+  snprintf(path, sizeof path, "%s/flats.txt", dir); FILE *ff = fopen(path, "r");
+  float rcx, rcz; int nf; if (fscanf(ff, "%d %f %f", &nf, &CARX, &CARZ) != 3) return 1;
+  NFLAT = nf; SEA = -1;
+  for (int i = 0; i < nf; i++) { Flat *F = &FLATS[i]; if (fscanf(ff, "%f %f %f %f %f %f %63s", &F->x, &F->z, &F->hx, &F->hz, &F->elev, &F->blend, FLATNAME[i]) != 7) return 1; }
+  if (fscanf(ff, "%f %f", &rcx, &rcz) != 2) return 1; fclose(ff);
+  const int NC = 1024; const float CC = 800; Grid C = grid_new(NC, CC, 0, 0); gC = &C;
+  float *ch = readf(dir, "cont.f32", (size_t)NC * NC); memcpy(C.h, ch, (size_t)NC * NC * 4);
+  const int NR = 4096; const float RC = 72; Grid Rg = grid_new(NR, RC, rcx, rcz);
+  float *rh = readf(dir, "region.f32", (size_t)NR * NR); memcpy(Rg.h, rh, (size_t)NR * NR * 4);
+  for (int y = 0; y < NR; y++) for (int x = 0; x < NR; x++) Rg.h[y * NR + x] = flatMix(Rg.ox + x * RC, Rg.oz + y * RC, Rg.h[y * NR + x]);
+  for (int y = 0; y < NC; y++) for (int x = 0; x < NC; x++) C.h[y * NC + x] = flatMix(C.ox + x * CC, C.oz + y * CC, C.h[y * NC + x]);
+  memcpy(rh, Rg.h, (size_t)NR * NR * 4); memcpy(ch, C.h, (size_t)NC * NC * 4);
+  fprintf(stderr, "drainage (continental)\n");
+  ErosionP PC = { 0.05f, 6, 0.01f, 0.35f, 0.25f, 0.012f, 4, 70, 2, 120 };
+  rng_s = 0x1234567ull; erode(&C, 500000, PC, NULL); memcpy(C.h, ch, (size_t)NC * NC * 4);
+  fprintf(stderr, "drainage (regional)\n");
+  ErosionP PR = { 0.06f, 5, 0.01f, 0.3f, 0.25f, 0.015f, 4, 90, 3, 40 };
+  rng_s = 0x7654321ull; erode(&Rg, 6000000, PR, lockRegion); memcpy(Rg.h, rh, (size_t)NR * NR * 4);
+  blur(Rg.sed, NR, 1, 1); blur(Rg.flow, NR, 1, 1);
+  if (prev) { snprintf(path, sizeof path, "%s/region.ppm", prev); write_ppm(path, &Rg, 0); snprintf(path, sizeof path, "%s/region_flow.ppm", prev); write_ppm(path, &Rg, 1); }
+  return pack(out, &C, &Rg);
+}
 int main(int argc, char **argv) {
   const char *out = argc > 1 ? argv[1] : "terrain.bin";
   const char *prev = argc > 2 ? argv[2] : NULL;
+  const char *demDir = argc > 3 ? argv[3] : NULL;
   char path[512];
+  if (demDir) return main_dem(out, prev, demDir);
   // ---- continental: 1024 x 800 m, centred on the home base
   const int NC = 1024; const float CC = 800;
   Grid C = grid_new(NC, CC, 0, 0); gC = &C;
@@ -385,54 +473,5 @@ int main(int argc, char **argv) {
   blur(Rg.sed, NR, 1, 1); blur(Rg.flow, NR, 1, 1);
   if (prev) { snprintf(path, sizeof path, "%s/region.ppm", prev); write_ppm(path, &Rg, 0); snprintf(path, sizeof path, "%s/region_flow.ppm", prev); write_ppm(path, &Rg, 1); }
 
-  // ---- detail tile: 512 x 2 m, tileable, R = height, GB = gradient, A = variation
-  const int ND = 512; unsigned char *det = malloc(ND * ND * 4); float *dh = malloc(ND * ND * 4);
-  for (int y = 0; y < ND; y++) for (int x = 0; x < ND; x++) {
-    float u = x / (float)ND * 16, v = y / (float)ND * 16;
-    float r = 0, amp = 0.5f, w = 1, nsum = 0; int p = 16;
-    for (int i = 0; i < 5; i++) { float q = 1 - fabsf(gnoise(u, v, 900 + i, p)); q = q * q * w; w = fminf(1, q * 2); r += q * amp; nsum += amp; amp *= 0.5f; u *= 2; v *= 2; p *= 2; }
-    dh[y * ND + x] = r / nsum + 0.35f * pfbm(x / (float)ND * 8, y / (float)ND * 8, 950, 3, 8);
-  }
-  float mn = 1e9f, mx = -1e9f; for (int i = 0; i < ND * ND; i++) { mn = fminf(mn, dh[i]); mx = fmaxf(mx, dh[i]); }
-  for (int y = 0; y < ND; y++) for (int x = 0; x < ND; x++) {
-    float hv = (dh[y * ND + x] - mn) / (mx - mn);
-    float gx = (dh[y * ND + (x + 1) % ND] - dh[y * ND + (x + ND - 1) % ND]) / (mx - mn) * 0.5f;
-    float gz = (dh[((y + 1) % ND) * ND + x] - dh[((y + ND - 1) % ND) * ND + x]) / (mx - mn) * 0.5f;
-    unsigned char *o = det + ((size_t)y * ND + x) * 4;
-    o[0] = (unsigned char)(hv * 255 + 0.5f); o[1] = (unsigned char)clampf(127.5f + gx * 127.5f * 8, 0, 255); o[2] = (unsigned char)clampf(127.5f + gz * 127.5f * 8, 0, 255);
-    o[3] = (unsigned char)clampf((pfbm(x / (float)ND * 4, y / (float)ND * 4, 970, 4, 4) * 0.5f + 0.5f) * 255, 0, 255);
-  }
-  // ---- materials
-  unsigned char *mats = malloc((size_t)MS * MS * 4 * 4);
-  for (int k = 0; k < 4; k++) { fprintf(stderr, "material %d\n", k); material(mats + (size_t)k * MS * MS * 4, k); }
-
-  // ---- pack: heights as uint16 decimetres offset by 4000 m
-  unsigned char *cInfo = malloc((size_t)NC * NC * 4), *rInfo = malloc((size_t)NR * NR * 4);
-  normals_info(&C, cInfo, 60, 10); normals_info(&Rg, rInfo, 40, 9);
-  uint16_t *cH = malloc((size_t)NC * NC * 2), *rH = malloc((size_t)NR * NR * 2);
-  for (long i = 0; i < (long)NC * NC; i++) cH[i] = (uint16_t)clampf(roundf((C.h[i] + 1500) * 10), 0, 65535);
-  for (long i = 0; i < (long)NR * NR; i++) rH[i] = (uint16_t)clampf(roundf((Rg.h[i] + 1500) * 10), 0, 65535);
-  unsigned char *cAO = malloc((size_t)NC * NC), *rAO = malloc((size_t)NR * NR);
-  fprintf(stderr, "ambient occlusion\n");
-  bake_ao(&C, cAO, 1200); bake_ao(&Rg, rAO, 90);
-  FILE *f = fopen(out, "wb");
-  char fl[1200] = "["; for (int i = 0; i < NFLAT; i++) { char b[160]; snprintf(b, sizeof b, "%s{\"x\":%g,\"z\":%g,\"hx\":%g,\"hz\":%g,\"elev\":%g,\"blend\":%g}", i ? "," : "", FLATS[i].x, FLATS[i].z, FLATS[i].hx, FLATS[i].hz, FLATS[i].elev, FLATS[i].blend); strcat(fl, b); } strcat(fl, "]");
-  char hdr[2400];
-  int hl = snprintf(hdr, sizeof hdr,
-    "{\"version\":3,\"flats\":%s,\"hOffset\":1500,\"hScale\":0.1,"
-    "\"cont\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g},"
-    "\"region\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g,\"fade\":4000},"
-    "\"detail\":{\"n\":%d,\"cell\":2},\"material\":{\"n\":%d,\"count\":4},"
-    "\"order\":[\"contH\",\"contInfo\",\"regionH\",\"regionInfo\",\"detail\",\"materials\",\"contAO\",\"regionAO\"]}",
-    fl, NC, CC, C.ox, C.oz, NR, RC, Rg.ox, Rg.oz, ND, MS);
-  uint32_t L = (uint32_t)hl; fwrite("WOST", 1, 4, f); fwrite(&L, 4, 1, f); fwrite(hdr, 1, hl, f);
-  long pos = 8 + hl; char z[16] = { 0 }; fwrite(z, 1, (16 - pos % 16) % 16, f);
-  put(f, cH, (size_t)NC * NC * 2); put(f, cInfo, (size_t)NC * NC * 4);
-  put(f, rH, (size_t)NR * NR * 2); put(f, rInfo, (size_t)NR * NR * 4);
-  put(f, det, (size_t)ND * ND * 4); put(f, mats, (size_t)MS * MS * 4 * 4);
-  put(f, cAO, (size_t)NC * NC); put(f, rAO, (size_t)NR * NR);
-  fclose(f);
-  float hmin = 1e9f, hmax = -1e9f; for (long i = 0; i < (long)NR * NR; i++) { hmin = fminf(hmin, Rg.h[i]); hmax = fmaxf(hmax, Rg.h[i]); }
-  fprintf(stderr, "done: region h %.0f..%.0f m\n", hmin, hmax);
-  return 0;
+  return pack(out, &C, &Rg);
 }

@@ -16,7 +16,6 @@
     PC7: { nose: '-x', len: 9.78, ids: ['PC7']  , pit: 1, eyeAt: [0, 0.85, -1.0] },
     T45: { nose: '-x', len: 11.99, ids: ['T45', 'T45I'] , pit: 1 },
     T38: { nose: '-x', len: 14.14, ids: ['T38', 'T38I'] , noz: [[0.25,-0.11,7.0,0.22],[-0.25,-0.11,7.0,0.22]] , pit: 1 },
-    HAWK: { nose: '+z', len: 11.35, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'] , gen: [0, 0.45, -2.1] },
     YAK130: { nose: '+z', len: 11.49, ids: ['YAK130', 'YAK130I', 'YAK130N'] , gen: [0, -0.02, -3.3] },
     F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  , gen: [0, 0.3, -3.55] },
     FA18: { nose: '+x', len: 18.31, ids: ['FA18E', 'EA18G'] , noz: [[0.6,-0.78,8.3,0.45],[-0.6,-0.78,8.3,0.45]]  , pit: 1 },
@@ -31,6 +30,18 @@
     TYPHOON: { nose: '+x', len: 15.96, ids: ['TYPHOON'] , noz: [[0.5,-0.17,7.0,0.33],[-0.5,-0.17,7.0,0.33]]  },
     SR71: { nose: 'pca', hint: [-0.73, 0, -0.68], len: 32.74, ids: ['SR71'] , noz: [[4.45,0,16.0,0.62],[-4.45,0,16.0,0.62]] },
     SU57: { nose: '+z', len: 20.1, ids: ['SU57'] , noz: [[1.42,0.26,8.7,0.52],[-1.42,0.26,8.7,0.52]]  , pit: 1, eyeAt: [0, 1.35, -4.3] },
+    HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'] },
+    JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]] },
+    SU25: { nose: '-z', len: 15.53, ids: ['SU25'], gen: [0, 0.6, -4.2] },
+    TU160: { nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
+    C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'] },
+    C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9] },
+    F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] },
+    TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]] },
+    IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
+    KC135: { nose: '-z', len: 41.5, ids: ['KC135', 'RC135'] },
+    MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
+    A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] },
   };
   W.GLTF_CFG = CFG;
   const BY_ID = {}; Object.keys(CFG).forEach(k => CFG[k].ids.forEach(id => { BY_ID[id] = k; }));
@@ -60,7 +71,7 @@
       if (d.x * cfg.hint[0] + d.z * cfg.hint[2] < 0) d.negate();
       yaw = Math.atan2(d.x, -d.z); // rotation about Y that takes d to -Z
     }
-    inner.rotation.y = yaw;
+    inner.rotation.y = yaw + (cfg.yawAdd || 0);
     const outer = new T.Group(); outer.add(inner);
     outer.updateMatrixWorld(true);
     let bb = new T.Box3().setFromObject(inner);
@@ -216,7 +227,7 @@
         const u8 = await window.wosAPI.model(k + '.glb'); if (!u8) continue;
         const buf = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
         const g = await new Promise((res, rej) => loader.parse(buf, '', res, rej));
-        const cfg = Object.assign({}, CFG[k], { prop: CFG[k].ids.some(id => W.AC[id] && W.AC[id].prop) });
+        const cfg = Object.assign({}, CFG[k], { prop: CFG[k].ids.some(id => W.AC[id] && W.AC[id].prop && !(W.AC[id].engines > 1)) });
         g.scene.traverse(o => {
           if (!o.isMesh) return;
           const ms = Array.isArray(o.material) ? o.material : [o.material];

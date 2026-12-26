@@ -280,7 +280,7 @@
         if (performance.now() - this.endAt > (this.plane.crashed ? 3500 : 2500) && !this.endShown) { this.endShown = true; this.showEnd(); }
       }
       if (noRender) { this.world.update(gdt, this.plane.pos, this.plane); return; }
-      W.audio.engine(this.plane.throttle, this.plane.ac.prop, this.plane.V, this.plane.ac.ab && this.plane.throttle > 0.86, !this.plane.crashed && this.plane.fuel > 0);
+      W.audio.engine(this.plane.throttle, this.plane.ac.prop, this.plane.V, this.plane.ac.ab && this.plane.throttle > 0.86, !this.plane.crashed && this.plane.fuel > 0, { heavy: (this.plane.ac.engines || 1) > 1, inside: this.camMode === 1 });
       let warn = null;
       if (!this.plane.onGround && !this.plane.crashed) {
         const agl = this.plane.pos.y - this.world.groundHeight(this.plane.pos.x, this.plane.pos.z);
