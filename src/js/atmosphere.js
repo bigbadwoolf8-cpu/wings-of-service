@@ -329,10 +329,10 @@ vec3 skyRadiance(vec3 camPos, vec3 dir, float disks) {
   W.sortieEnvironment = function (opts, S) {
     const night = !!(opts.mission && opts.mission.night) || !!(opts.params && opts.params.night);
     const pickW = (list) => { let t = Math.random() * list.reduce((s, x) => s + x[1], 0); for (const x of list) { t -= x[1]; if (t <= 0) return x[0]; } return list[0][0]; };
-    let tod = (S && S.timeOfDay) || 'auto';
+    let tod = (opts.env && opts.env.tod && opts.env.tod !== 'auto' ? opts.env.tod : null) || (S && S.timeOfDay) || 'auto';
     if (night) tod = 'night';
-    else if (tod === 'auto' || !W.TIMES[tod] || tod === 'night') tod = pickW([['dawn', 1], ['morning', 3], ['noon', 2], ['afternoon', 3], ['dusk', 1.5]]);
-    let wx = (S && S.weather) || 'auto';
+    else if (tod === 'auto' || !W.TIMES[tod]) tod = pickW([['dawn', 1], ['morning', 3], ['noon', 2], ['afternoon', 3], ['dusk', 1.5]]);
+    let wx = (opts.env && opts.env.weather && opts.env.weather !== 'auto' ? opts.env.weather : null) || (S && S.weather) || 'auto';
     if (!W.WEATHER[wx]) wx = pickW([['clear', 4], ['hazy', 1.5], ['humid', 2], ['cloudy', 1.5]]);
     const hours = W.TIMES[tod] + (tod === 'night' ? 0 : (Math.random() - 0.5) * 0.4);
     return { tod, hours, weather: wx };

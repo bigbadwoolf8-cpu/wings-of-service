@@ -48,10 +48,10 @@
       const S = this.settings = this.app.settings;
       this.camera.fov = S.fov || 65; this.camera.updateProjectionMatrix();
       W.audio.init(); W.audio.setVolume(S.volume); W.audio.voiceOn = S.voice;
-      const night = !!(opts.mission.night || (opts.params && opts.params.night));
+      const env = W.sortieEnvironment(opts, S);
+      const night = !!(opts.mission.night || (opts.params && opts.params.night)) || env.tod === 'night';
       const shadows = S.quality !== 'low';
       this.renderer.shadowMap.enabled = shadows; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
-      const env = W.sortieEnvironment(opts, S);
       this.envInfo = env;
       if (this.world) { this.world.dispose(); this.world = null; }
       this.world = new W.World(this.renderer, { night, quality: S.quality, hours: env.hours, weather: env.weather, timeFlow: 1 });
@@ -82,6 +82,8 @@
       ['onTouchdown', 'onKill', 'onLiftoff', 'onLeftDeck', 'onLaunched', 'onSimHit', 'onPlayerHit', 'onBomb'].forEach(k => {
         if (typeof opts.mission[k] === 'function') ctx[k] = (...a) => opts.mission[k](ctx, ...a);
       });
+      const gs = S.guide || 'early';
+      this.guide = (gs === 'always' || (gs !== 'off' && opts.training && W.GUIDE_EARLY.indexOf(opts.mission.id) >= 0)) && W.FlightGuide ? new W.FlightGuide(this.world.scene, opts.ac) : null;
       this.world.prepare(this.plane.pos);
       if (this.lastShadows !== shadows) { this.world.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }); this.lastShadows = shadows; }
       this.plane.syncModel(0, 0);
@@ -99,7 +101,7 @@
       const P = this.plane, R = W.RUNWAY, C = this.world.carrier;
       P.onGround = false; P.vel.set(0, 0, 0);
       if (kind === 'runway') {
-        P.pos.set(o.x || 0, R.elev + 0.25 + P.gearH, o.z || R.south - 80);
+        P.pos.set(o.x || 0, (o.elev !== undefined ? o.elev : R.elev) + 0.25 + P.gearH, o.z !== undefined ? o.z : R.south - 80);
         P.setAttitude(0, 0, 0); P.onGround = true; P.throttle = 0; P.gear = true; P.flaps = P.ac.prop ? 0.3 : 0.5; P.brake = false;
       } else if (kind === 'air') {
         P.pos.set(o.x || 0, o.alt || 1200, o.z || 0);
@@ -142,7 +144,22 @@
     snapCamera() { this.updateCamera(1, true); }
     updateCamera(dt, snap) {
       const P = this.plane, cam = this.camera, L = P.model.userData.length || 15;
+      const ud = P.model.userData, pit = this.camMode === 1 && ud.cockpit && ud.eye && (this.settings || {}).cockpitView !== false;
+      const near = pit ? 0.04 : 0.5;
+      if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
       if (this.camMode === 1) {
+        if (pit) {
+          // inside the modelled cockpit: eye point of the model, moved with the airframe, small view
+          // shake from g and buffet
+          P.model.updateMatrixWorld(true);
+          cam.position.copy(ud.eye).applyMatrix4(P.model.matrixWorld);
+          const sh = Math.min(0.012, Math.abs((P.gLoad || 1) - 1) * 0.0015 + (P.buffet || 0) * 0.01);
+          if (sh > 0.0005) cam.position.addScaledVector(P.up, (Math.random() - 0.5) * sh);
+          cam.quaternion.copy(P.quat);
+          P.model.visible = true;
+          if (ud.propDisc) ud.propDisc.visible = true;
+          return;
+        }
         cam.position.copy(P.pos).addScaledVector(P.up, L * 0.08 + 0.6).addScaledVector(P.fwd, L * 0.28);
         cam.quaternion.copy(P.quat);
         P.model.visible = false;
@@ -207,6 +224,7 @@
       this.processEvents();
       this.track(gdt, inp);
       if (!this.ended) this.opts.mission.update(this.ctx, gdt);
+      if (this.guide && !this.ended) this.guide.update(this.ctx, gdt);
       if (!this.ended) this.cmdr.update(gdt);
       if (this.plane.crashed && !this.ended) {
         this.world.explosion(this.plane.pos.clone(), 2); W.audio.boom(); this.app.input.rumble(1, 900);

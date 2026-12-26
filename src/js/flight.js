@@ -318,6 +318,7 @@
       this.abStage = (this.abStage || 0) + (ab - (this.abStage || 0)) * Math.min(1, (dt || 0.016) * (ab > (this.abStage || 0) ? 6 : 10));
       if (m.userData.flames) m.userData.flames.forEach(f => { f.visible = this.abStage > 0.02; if (W.setPlume) W.setPlume(f, this.abStage, this.mach, this.pos.y); });
       if (m.userData.props) m.userData.props.forEach(p => { p.rotation.z += dt * (8 + this.throttle * 50); });
+      if (m.userData.propDisc) m.userData.propDisc.material.opacity = 0.1 + this.throttle * 0.22;
     }
   }
   W.Plane = Plane;

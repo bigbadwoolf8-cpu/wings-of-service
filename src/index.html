@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:;">
 <title>Wings of Service</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,8 +15,10 @@
 </div>
 <div id="screens" class="hidden"></div>
 <script src="lib/three.min.js"></script>
+<script src="lib/gltfloader.min.js"></script>
 <script src="js/data.js"></script>
 <script src="js/models.js"></script>
+<script src="js/gltfmodels.js"></script>
 <script src="js/atmosphere.js"></script>
 <script src="js/terrain.js"></script>
 <script src="js/world.js"></script>
@@ -28,6 +30,7 @@
 <script src="js/audio.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/missions.js"></script>
+  <script src="js/guide.js"></script>
 <script src="js/career.js"></script>
 <script src="js/ground.js"></script>
 <script src="js/commander.js"></script>

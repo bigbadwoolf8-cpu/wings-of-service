@@ -142,17 +142,23 @@
             ${latest ? '<button class="btn primary" id="cont">Continue: ' + esc(C().displayName(latest)) + '</button>' : ''}
             <button class="btn" id="new">New career</button>
             <button class="btn" id="load">Load career</button>
+            <button class="btn" id="free">Free roam</button>
+            <button class="btn" id="dev">Developer mode</button>
             <button class="btn" id="settings">Settings</button>
             <button class="btn" id="controls">Controls</button>
+            <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 2.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 2.2 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
       this.on('#new', () => this.slots(true));
       this.on('#load', () => this.slots(false));
       this.on('#settings', () => this.settings(() => this.title()));
       this.on('#controls', () => this.controls(() => this.title()));
+      this.on('#free', () => this.freeRoam());
+      this.on('#credits', () => this.credits());
+      this.on('#dev', () => this.devMode());
       this.on('#quit', () => { if (window.wosAPI) window.wosAPI.quit(); else window.close(); });
     }
     async slots(isNew) {
@@ -489,6 +495,106 @@
       this.on('#fly', () => { m.start = start; this.app.flyMission(s, entry, m); });
     }
 
+    credits() {
+      const L = { 'CC0-1.0': 'CC0 (public domain)', 'CC-BY-4.0': 'CC BY 4.0', 'CC-BY-NC-SA-4.0': 'CC BY-NC-SA 4.0 (non-commercial)' };
+      const rows = (W.MODEL_CREDITS || []).slice().sort((a, b) => a.title.localeCompare(b.title)).map(c => {
+        const lic = c.license || ''; const key = /CC0/i.test(lic) ? 'CC0-1.0' : /NC-SA|BY-NC-SA/i.test(lic) ? 'CC-BY-NC-SA-4.0' : /BY/i.test(lic) ? 'CC-BY-4.0' : '';
+        return '<tr><td>' + esc(c.title) + '</td><td>' + esc(String(c.author).replace(/\s*\(https?:[^)]*\)/, '')) + '</td><td>' + esc(L[key] || lic.replace(/\s*\(https?:[^)]*\)/, '') || 'see source') + '</td><td class="small muted">' + esc(c.source || '') + '</td></tr>';
+      }).join('');
+      this.show(`
+        <div class="brief"><h2>Credits</h2>
+        <div class="card"><h3>3D aircraft models</h3><p class="small muted">Models downloaded from Sketchfab and used under their authors' licences. Liveries are the authors' own. Aircraft without a model here use the game's built-in shapes.</p>
+        <table class="credits"><tr><th>Model</th><th>Author</th><th>Licence</th><th>Source</th></tr>${rows}</table></div>
+        <div class="card"><h3>Software</h3><p class="small">Three.js (MIT) · Electron (MIT) · glTF-Transform (MIT) · meshoptimizer (MIT)</p></div>
+        <div class="row"><button class="btn primary" id="back">Back</button></div></div>`);
+      this.on('#back', () => this.title());
+    }
+
+    // ---------------- free roam and developer mode (no career progress) ----------------
+    acOptions(sel) {
+      const skip = { BANDIT: 1, AGGRESSOR: 1, TDRONE: 1 };
+      const groups = {};
+      Object.values(W.AC).forEach(a => { if (skip[a.id] || !a.name) return; (groups[a.role] = groups[a.role] || []).push(a); });
+      return Object.keys(groups).map(r => '<optgroup label="' + esc(ROLE_TXT[r] || r) + '">' + groups[r].sort((a, b) => a.name.localeCompare(b.name)).map(a => '<option value="' + a.id + '" ' + (a.id === sel ? 'selected' : '') + '>' + esc(a.name) + (W.hasGltf && W.hasGltf(a.id) ? ' ★' : '') + '</option>').join('') + '</optgroup>').join('');
+    }
+    nationOptions(sel) { return Object.values(W.NATIONS).map(n => '<option value="' + n.id + '" ' + (n.id === sel ? 'selected' : '') + '>' + esc(n.name) + '</option>').join(''); }
+    pickBranch(n, ac) {
+      const bs = Object.values(n.branches);
+      return (ac.carrier && bs.find(b => b.carrier)) || bs.find(b => !b.carrier) || bs[0];
+    }
+    envSelects(o) {
+      return '<label>Time of day <select id="e-tod"><option value="auto">Random</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>' +
+        '<label>Weather <select id="e-wx"><option value="auto">Random</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option></select></label>';
+    }
+    freeRoam() {
+      const F = this.freeSel = this.freeSel || { ac: 'T6A', nation: 'US', start: 'runway', tod: 'auto', wx: 'auto' };
+      this.show(`
+        <div class="brief"><p class="muted">No objectives · does not affect any career</p><h2>Free roam</h2>
+        <div class="cols"><div class="col-l"><div class="card form">
+          <label>Aircraft <select id="f-ac">${this.acOptions(F.ac)}</select></label>
+          <p class="small muted">★ marks aircraft with a detailed 3D model (first person in the modelled cockpit where it has one).</p>
+          <label>Markings <select id="f-nat">${this.nationOptions(F.nation)}</select></label>
+          <label>Start <select id="f-start"><option value="runway">On the runway</option><option value="air">Airborne over the field, 1,500 m</option><option value="low">Airborne low over the hills</option><option value="high">Airborne high, 9,000 m</option><option value="carrier">On the carrier (carrier aircraft)</option>${(W.AIRFIELDS || []).map((A, i) => '<option value="field' + i + '">On the runway at ' + esc(A.name) + ' (' + Math.round(Math.hypot(A.x, A.z) / 1000) + ' km ' + W.compass(A.x, A.z) + ')</option>').join('')}</select></label>
+          ${this.envSelects()}
+          <p class="small muted">Fuel is unlimited. End the flight from the pause menu (Esc) or with K. The guide hoops are off unless set to "every sortie".</p>
+        </div>${this.keyCard()}</div>
+        <div class="col-r"><div class="card"><div class="pv" id="pv"></div><p id="f-info" class="small muted"></p></div></div></div>
+        <div class="row"><button class="btn ghost" id="back">Back</button><button class="btn primary big" id="fly">Fly</button></div></div>`);
+      const r = this.root;
+      r.querySelector('#f-start').value = F.start; r.querySelector('#e-tod').value = F.tod; r.querySelector('#e-wx').value = F.wx;
+      const info = () => { const a = W.AC[r.querySelector('#f-ac').value]; r.querySelector('#f-info').textContent = (ROLE_TXT[a.role] || '') + (a.carrier ? ' · carrier capable' : '') + (a.prop ? ' · propeller' : ''); };
+      const pv = () => { this.previews.forEach(p => p.dispose && p.dispose()); this.previews = []; const host = r.querySelector('#pv'); host.innerHTML = ''; this.preview('#pv', W.AC[r.querySelector('#f-ac').value]); info(); };
+      pv(); r.querySelector('#f-ac').addEventListener('change', pv);
+      this.on('#back', () => this.title());
+      this.on('#fly', () => {
+        F.ac = r.querySelector('#f-ac').value; F.nation = r.querySelector('#f-nat').value; F.start = r.querySelector('#f-start').value; F.tod = r.querySelector('#e-tod').value; F.wx = r.querySelector('#e-wx').value;
+        const ac = W.AC[F.ac], n = W.NATIONS[F.nation], b = this.pickBranch(n, ac);
+        const m = W.freeRoamMission(F.start, ac, b);
+        this.hide();
+        this.app.flight.start({ ac, insignia: n.insignia, mission: m, nation: n, branch: b, env: { tod: F.tod, weather: F.wx }, free: true,
+          onEnd: r2 => { W.toast('Free roam ended · ' + (r2.flightTime / 60).toFixed(1) + ' min flown'); this.freeRoam(); } });
+      });
+    }
+    devMode() {
+      const D = this.devSel = this.devSel || { ac: 'F22', nation: 'US', mission: 'S:FAM1', lvl: 3, tod: 'auto', wx: 'auto' };
+      const opts = '<optgroup label="Training syllabus">' + W.SYLLABUS.map(x => '<option value="S:' + x.id + '">' + esc(x.name) + (x.branch ? ' (' + x.branch + ')' : '') + '</option>').join('') + '</optgroup>' +
+        '<optgroup label="Operational missions">' + Object.keys(W.MISSION_GEN).concat(['strikeNight']).map(k => '<option value="G:' + k + '">' + esc({ cap: 'Combat air patrol', strike: 'Strike', strikeNight: 'Night strike', recon: 'Reconnaissance', tanker: 'Tanker support', airdrop: 'Airdrop', orbit: 'Surveillance orbit', asw: 'Anti-submarine patrol', logistics: 'Logistics flight', instructor: 'Instructor sortie' }[k] || k) + '</option>').join('') + '</optgroup>';
+      this.show(`
+        <div class="brief"><p class="muted">Testing · results are not saved</p><h2>Developer mode</h2>
+        <div class="cols"><div class="col-l"><div class="card form">
+          <label>Aircraft <select id="d-ac">${this.acOptions(D.ac)}</select></label>
+          <label>Markings / service <select id="d-nat">${this.nationOptions(D.nation)}</select></label>
+          <label>Mission <select id="d-m">${opts}</select></label>
+          <label>Mission level (operational) <input type="range" id="d-lvl" min="1" max="8" step="1" value="${D.lvl}"></label>
+          ${this.envSelects()}
+          <p class="small muted">Any aircraft in any mission. Carrier sorties need a carrier-capable aircraft; otherwise they start from the runway. Some pairings will be odd on purpose (a tanker in a dogfight).</p>
+        </div></div>
+        <div class="col-r"><div class="card"><div class="pv" id="pv"></div></div></div></div>
+        <div class="row"><button class="btn ghost" id="back">Back</button><button class="btn primary big" id="fly">Fly</button></div></div>`);
+      const r = this.root;
+      r.querySelector('#d-m').value = D.mission; r.querySelector('#e-tod').value = D.tod; r.querySelector('#e-wx').value = D.wx;
+      const pv = () => { this.previews.forEach(p => p.dispose && p.dispose()); this.previews = []; r.querySelector('#pv').innerHTML = ''; this.preview('#pv', W.AC[r.querySelector('#d-ac').value]); };
+      pv(); r.querySelector('#d-ac').addEventListener('change', pv);
+      this.on('#back', () => this.title());
+      this.on('#fly', () => {
+        D.ac = r.querySelector('#d-ac').value; D.nation = r.querySelector('#d-nat').value; D.mission = r.querySelector('#d-m').value; D.lvl = +r.querySelector('#d-lvl').value; D.tod = r.querySelector('#e-tod').value; D.wx = r.querySelector('#e-wx').value;
+        const ac = W.AC[D.ac], n = W.NATIONS[D.nation];
+        let b = this.pickBranch(n, ac), m, training = false;
+        if (D.mission[0] === 'S') {
+          m = W.SYLLABUS.find(x => x.id === D.mission.slice(2)); training = true;
+          if (m.branch) b = n.branches[m.branch] || b;
+          if (m.carrier && !(b.carrier && ac.carrier)) { W.toast('This exercise needs a carrier aircraft and a navy with a carrier'); return; }
+        } else {
+          m = W.makeMission(D.mission.slice(2), ac, D.lvl);
+          m.start = W.resolveStart(m, ac, b);
+        }
+        const title = m.name;
+        this.hide();
+        this.app.flight.start({ ac, insignia: n.insignia, mission: m, nation: n, branch: b, training, dev: true, env: { tod: D.tod, weather: D.wx },
+          onEnd: r2 => this.debrief(null, r2, title + ' · developer mode', 'Developer mode: nothing was saved.', () => this.devMode()) });
+      });
+    }
+
     // ---------------- settings & controls ----------------
     settings(back) {
       const S = this.app.settings, J = S.joy;
@@ -509,6 +615,8 @@
             <label>Time of day <select id="tod"><option value="auto">Varies by sortie</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option></select></label>
             <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option></select></label>
             <p class="small muted">In flight: comma and full stop move the clock by 30 minutes, U changes the weather.</p>
+            <label class="chk"><input type="checkbox" id="pitview"> First person inside the modelled cockpit (where the aircraft has one)</label>
+            <label>Flight-path guide <select id="guide"><option value="early">First sorties of each course</option><option value="always">Every sortie</option><option value="off">Off</option></select></label>
             <label>Field of view <input type="range" id="fov" min="50" max="90" step="1" value="${S.fov}"></label>
             <label>Units <select id="units"><option value="imperial">Knots and feet (aviation standard)</option><option value="metric">km/h and metres</option></select></label>
             <button class="btn" id="fs">Toggle full screen (F11)</button>
@@ -533,13 +641,13 @@
         </div>
         <div class="row"><button class="btn primary" id="save">Save and go back</button></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units;
+      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early';
       const id = setInterval(() => { const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
       this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {
         clearInterval(id);
-        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value;
+        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value;
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
         r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.value; });

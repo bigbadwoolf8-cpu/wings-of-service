@@ -24,6 +24,11 @@
     TD.detail = take(hdr.detail.n * hdr.detail.n * 4); TD.detailN = hdr.detail.n;
     TD.materials = take(hdr.material.n * hdr.material.n * 4 * 4); TD.matN = hdr.material.n;
     if (hdr.order.indexOf('contAO') >= 0) { TD.cont.ao = take(C.n * C.n); TD.region.ao = take(R.n * R.n); }
+    if (hdr.flats) {
+      FLATS = hdr.flats.map(f => ({ x: f.x, z: f.z, hx: f.hx, hz: f.hz, blend: f.blend, elev: f.elev }));
+      const names = ['Kestrel Field', 'Harrow Field', 'Brennan Field', 'Corran Field'];
+      W.AIRFIELDS = FLATS.slice(2).map((f, i) => ({ name: names[i] || 'Field ' + (i + 1), x: f.x, z: f.z, elev: f.elev, len: 3000, width: 45, south: f.z + 1500, north: f.z - 1500 }));
+    }
     TD.ready = true;
   };
 
@@ -35,7 +40,12 @@
   W.RUNWAY = { x: 0, z: 0, len: 3000, width: 45, elev: FIELD_ELEV, south: 1500, north: -1500 };
   W.RANGE = { x: -7000, z: -11000, elev: 60 };
   W.COAST_X = 16500;
-  const FLATS = [{ x: 300, z: 0, hx: 1600, hz: 2800, blend: 2500 }, { x: -7000, z: -11000, hx: 1200, hz: 1200, blend: 1500 }];
+  let FLATS = [{ x: 300, z: 0, hx: 1600, hz: 2800, blend: 2500 }, { x: -7000, z: -11000, hx: 1200, hz: 1200, blend: 1500 }];
+  W.AIRFIELDS = [];
+  // GLSL version of flatMask() for the flats in the loaded data
+  function flatGLSL() {
+    return 'float flatMask(vec2 p) {\n  float m = 1.0;\n' + FLATS.map(F => '  m *= smoothT(0.0, ' + F.blend.toFixed(1) + ', length(max(abs(p - vec2(' + F.x.toFixed(1) + ', ' + F.z.toFixed(1) + ')) - vec2(' + F.hx.toFixed(1) + ', ' + F.hz.toFixed(1) + '), 0.0)));\n').join('') + '  return m;\n}';
+  }
   function bil(h, n, fx, fz) {
     fx = Math.min(Math.max(fx, 0), n - 1.001); fz = Math.min(Math.max(fz, 0), n - 1.001);
     const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, i = iz * n + ix;
@@ -124,11 +134,7 @@ float detFetch(vec2 f) {
   return ((a + (b - a) * u.x) * (1.0 - u.y) + (c + (d - c) * u.x) * u.y) / 255.0 - 0.5;
 }
 float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
-float flatMask(vec2 p) {
-  vec2 d1 = max(abs(p - vec2(300.0, 0.0)) - vec2(1600.0, 2800.0), 0.0);
-  vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0, 1200.0), 0.0);
-  return smoothT(0.0, 2500.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
-}
+/*FLATMASK*/
 float regionW(vec2 p) {
   vec2 r = (p - uRegion.xy) / uRegion.z;
   if (r.x <= 0.0 || r.y <= 0.0 || r.x >= uRegion.w - 1.0 || r.y >= uRegion.w - 1.0) return 0.0;
@@ -374,7 +380,7 @@ void main() {
       this.levels = [];
       for (let l = 0; l < n; l++) {
         const u = Object.assign({}, A, shared, { uCenter: { value: new T.Vector2() }, uSpacing: { value: this.s0 * Math.pow(2, l) }, uLast: { value: l === n - 1 ? 1 : 0 }, uInner: { value: new T.Vector4(1, 1, -1, -1) } });
-        const mat = new T.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, fog: false, lights: false });
+        const fg = flatGLSL(), mat = new T.ShaderMaterial({ uniforms: u, vertexShader: VERT.replace('/*FLATMASK*/', fg), fragmentShader: FRAG.replace('/*FLATMASK*/', fg), fog: false, lights: false });
         mat.extensions = { derivatives: true };
         const mesh = new T.Mesh(geo, mat);
         mesh.frustumCulled = false; mesh.renderOrder = -10 + l; mesh.matrixAutoUpdate = false;
@@ -384,9 +390,9 @@ void main() {
       this.scene = scene; this.shared = shared;
       // sun visibility maps: rendered on the GPU from the heightmaps whenever the sun moves
       const mkRT = n => { const r = new T.WebGLRenderTarget(n, n, { depthBuffer: false }); r.texture.minFilter = T.LinearMipmapLinearFilter; r.texture.magFilter = T.LinearFilter; r.texture.generateMipmaps = true; return r; };
-      this.sRT = { reg: mkRT(Rg.n), cont: mkRT(C.n) };
+      this.sRT = { reg: mkRT(Math.min(Rg.n, 2048)), cont: mkRT(C.n) };
       shared.tRegS.value = this.sRT.reg.texture; shared.tContS.value = this.sRT.cont.texture;
-      this.shMat = new T.ShaderMaterial({ uniforms: Object.assign({}, A, shared, { uGrid: { value: new T.Vector4() } }), vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: SHADOW_F, depthTest: false, depthWrite: false });
+      this.shMat = new T.ShaderMaterial({ uniforms: Object.assign({}, A, shared, { uGrid: { value: new T.Vector4() } }), vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: SHADOW_F.replace('/*FLATMASK*/', flatGLSL()), depthTest: false, depthWrite: false });
       this.shScene = new T.Scene(); const q = new T.Mesh(new T.PlaneGeometry(2, 2), this.shMat); q.frustumCulled = false; this.shScene.add(q);
       this.shCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.lastSun = new T.Vector3(0, -2, 0);
     }
@@ -396,7 +402,7 @@ void main() {
       if (!force && this.lastSun.angleTo(s) < 0.006) return;
       this.lastSun.copy(s);
       const prev = renderer.getRenderTarget(), Rg = TD.region, C = TD.cont;
-      this.shMat.uniforms.uGrid.value.set(Rg.ox, Rg.oz, Rg.cell, Rg.n); renderer.setRenderTarget(this.sRT.reg); renderer.render(this.shScene, this.shCam);
+      const sn = this.sRT.reg.width; this.shMat.uniforms.uGrid.value.set(Rg.ox, Rg.oz, Rg.cell * Rg.n / sn, sn); renderer.setRenderTarget(this.sRT.reg); renderer.render(this.shScene, this.shCam);
       this.shMat.uniforms.uGrid.value.set(C.ox, C.oz, C.cell, C.n); renderer.setRenderTarget(this.sRT.cont); renderer.render(this.shScene, this.shCam);
       renderer.setRenderTarget(prev);
     }

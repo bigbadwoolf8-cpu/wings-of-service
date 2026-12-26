@@ -61,9 +61,11 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : v > b
 // ---------------------------------------------------------------- world layout (must match terrain.js)
 #define FIELD_ELEV 40.0f
 typedef struct { float x, z, hx, hz, elev, blend; } Flat;
-static const Flat FLATS[2] = { { 300, 0, 1600, 2800, FIELD_ELEV, 2500 }, { -7000, -11000, 1200, 1200, 60, 1500 } };
+// home base, weapons range, then the outlying airfields chosen from the continental map
+static Flat FLATS[8] = { { 300, 0, 1600, 2800, FIELD_ELEV, 2500 }, { -7000, -11000, 1200, 1200, 60, 1500 } };
+static int NFLAT = 2;
 static float flatMix(float x, float z, float h) {
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < NFLAT; i++) {
     const Flat *F = &FLATS[i];
     float dx = fmaxf(0, fabsf(x - F->x) - F->hx), dz = fmaxf(0, fabsf(z - F->z) - F->hz);
     float f = smooth(0, F->blend, sqrtf(dx * dx + dz * dz));
@@ -310,7 +312,7 @@ static void material(unsigned char *o, int kind) {
 static Grid *gC; // continental, used by the regional locked() callback
 static int lockRegion(const Grid *g, int x, int y) {
   float wx = g->ox + x * g->cell, wz = g->oz + y * g->cell;
-  for (int i = 0; i < 2; i++) { const Flat *F = &FLATS[i]; if (fabsf(wx - F->x) < F->hx + 200 && fabsf(wz - F->z) < F->hz + 200) return 1; }
+  for (int i = 0; i < NFLAT; i++) { const Flat *F = &FLATS[i]; if (fabsf(wx - F->x) < F->hx + 200 && fabsf(wz - F->z) < F->hz + 200) return 1; }
   return 0;
 }
 static void put(FILE *f, const void *p, size_t n) { fwrite(p, 1, n, f); size_t pad = (16 - n % 16) % 16; static const char z[16] = { 0 }; fwrite(z, 1, pad, f); }
@@ -329,8 +331,29 @@ int main(int argc, char **argv) {
   thermal(&C, 4, 1.2f);
   if (prev) { snprintf(path, sizeof path, "%s/cont.ppm", prev); write_ppm(path, &C, 0); snprintf(path, sizeof path, "%s/cont_flow.ppm", prev); write_ppm(path, &C, 1); }
 
-  // ---- regional: 2048 x 50 m, centred south-west of the base so it covers the mission area
-  const int NR = 2048; const float RC = 50; const float RCX = -12000, RCZ = -10000;
+  // ---- regional: 4096 x 80 m (328 km square), centred west of the base so it covers the mission area
+  const int NR = 4096; const float RC = 80; const float RCX = -60000, RCZ = 0;
+  // ---- outlying airfields: the flattest low ground 45-140 km from the base, inside the regional map
+  {
+    const float half = NR * RC / 2 - 30000;
+    for (int k = 0; k < 3; k++) {
+      float best = 1e9f, bx = 0, bz = 0, be = 0;
+      for (float z = RCZ - half; z <= RCZ + half; z += 3000) for (float x = RCX - half; x <= RCX + half; x += 3000) {
+        float dist = sqrtf(x * x + z * z); if (dist < 45000 || dist > 140000) continue;
+        int ok = 1; for (int i = 0; i < NFLAT; i++) if (hypotf(x - FLATS[i].x, z - FLATS[i].z) < 60000) ok = 0;
+        if (!ok) continue;
+        float mn = 1e9f, mx = -1e9f, sum = 0; int n = 0;
+        for (float dz = -4000; dz <= 4000; dz += 800) for (float dx = -4000; dx <= 4000; dx += 800) { float hh = sample_bicubic(&C, x + dx, z + dz); mn = fminf(mn, hh); mx = fmaxf(mx, hh); sum += hh; n++; }
+        if (mn < 25 || mx > 700) continue;
+        float sc = (mx - mn) + 0.0004f * dist;
+        if (sc < best) { best = sc; bx = x; bz = z; be = sum / n; }
+      }
+      if (best > 5e8f) break;
+      Flat F = { bx, bz, 900, 2000, roundf(be), 2600 };
+      FLATS[NFLAT++] = F;
+      fprintf(stderr, "airfield %d at %.0f %.0f elev %.0f (relief %.0f m)\n", k, bx, bz, be, best);
+    }
+  }
   Grid Rg = grid_new(NR, RC, RCX, RCZ);
   fprintf(stderr, "regional noise\n");
   for (int y = 0; y < NR; y++) for (int x = 0; x < NR; x++) {
@@ -348,8 +371,8 @@ int main(int argc, char **argv) {
     Rg.h[y * NR + x] = h;
   }
   for (int y = 0; y < NR; y++) for (int x = 0; x < NR; x++) Rg.h[y * NR + x] = flatMix(Rg.ox + x * RC, Rg.oz + y * RC, Rg.h[y * NR + x]);
-  ErosionP PR = { 0.06f, 5, 0.01f, 0.3f, 0.25f, 0.015f, 4, 90, 3, 25 };
-  rng_s = 0x7654321ull; erode(&Rg, 2600000, PR, lockRegion);
+  ErosionP PR = { 0.06f, 5, 0.01f, 0.3f, 0.25f, 0.015f, 4, 90, 3, 40 };
+  rng_s = 0x7654321ull; erode(&Rg, 9000000, PR, lockRegion);
   thermal(&Rg, 3, 1.4f);
   for (int y = 0; y < NR; y++) for (int x = 0; x < NR; x++) Rg.h[y * NR + x] = flatMix(Rg.ox + x * RC, Rg.oz + y * RC, Rg.h[y * NR + x]);
   // fade the regional map into the continental one along its border (the runtime does the same blend)
@@ -391,16 +414,17 @@ int main(int argc, char **argv) {
   for (long i = 0; i < (long)NR * NR; i++) rH[i] = (uint16_t)clampf(roundf((Rg.h[i] + 1500) * 10), 0, 65535);
   unsigned char *cAO = malloc((size_t)NC * NC), *rAO = malloc((size_t)NR * NR);
   fprintf(stderr, "ambient occlusion\n");
-  bake_ao(&C, cAO, 1200); bake_ao(&Rg, rAO, 60);
+  bake_ao(&C, cAO, 1200); bake_ao(&Rg, rAO, 90);
   FILE *f = fopen(out, "wb");
-  char hdr[1024];
+  char fl[1200] = "["; for (int i = 0; i < NFLAT; i++) { char b[160]; snprintf(b, sizeof b, "%s{\"x\":%g,\"z\":%g,\"hx\":%g,\"hz\":%g,\"elev\":%g,\"blend\":%g}", i ? "," : "", FLATS[i].x, FLATS[i].z, FLATS[i].hx, FLATS[i].hz, FLATS[i].elev, FLATS[i].blend); strcat(fl, b); } strcat(fl, "]");
+  char hdr[2400];
   int hl = snprintf(hdr, sizeof hdr,
-    "{\"version\":2,\"hOffset\":1500,\"hScale\":0.1,"
+    "{\"version\":3,\"flats\":%s,\"hOffset\":1500,\"hScale\":0.1,"
     "\"cont\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g},"
     "\"region\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g,\"fade\":4000},"
     "\"detail\":{\"n\":%d,\"cell\":2},\"material\":{\"n\":%d,\"count\":4},"
     "\"order\":[\"contH\",\"contInfo\",\"regionH\",\"regionInfo\",\"detail\",\"materials\",\"contAO\",\"regionAO\"]}",
-    NC, CC, C.ox, C.oz, NR, RC, Rg.ox, Rg.oz, ND, MS);
+    fl, NC, CC, C.ox, C.oz, NR, RC, Rg.ox, Rg.oz, ND, MS);
   uint32_t L = (uint32_t)hl; fwrite("WOST", 1, 4, f); fwrite(&L, 4, 1, f); fwrite(hdr, 1, hl, f);
   long pos = 8 + hl; char z[16] = { 0 }; fwrite(z, 1, (16 - pos % 16) % 16, f);
   put(f, cH, (size_t)NC * NC * 2); put(f, cInfo, (size_t)NC * NC * 4);

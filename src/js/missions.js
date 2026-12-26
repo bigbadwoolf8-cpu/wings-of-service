@@ -1384,4 +1384,32 @@
     mission.carrier = false;
     return mission.start || 'runway';
   };
+
+  // Free roam: no objectives, no grading that counts, unlimited fuel
+  W.freeRoamMission = function (start, ac, branch) {
+    const e = R().elev;
+    let st = 'runway', so = {};
+    if (start.indexOf('field') === 0) { const A = (W.AIRFIELDS || [])[+start.slice(5)]; if (A) so = { x: A.x, z: A.south - 80, elev: A.elev }; }
+    else if (start === 'air') { st = 'air'; so = { x: 0, z: R().south + 6000, alt: e + 1500, hdg: 0 }; }
+    else if (start === 'high') { st = 'air'; so = { x: 0, z: 8000, alt: 9000, hdg: 0, speed: Math.min(ac.vmax * 0.7, 230) }; }
+    else if (start === 'low') {
+      // over the roughest ground near the field
+      let best = { x: -12000, z: -10000, h: -1 };
+      for (let i = 0; i < 64; i++) { const x = -30000 + (i % 8) * 6000, z = -30000 + Math.floor(i / 8) * 6000, h = W.terrainHeight(x, z); if (h > best.h) best = { x, z, h }; }
+      st = 'air'; so = { x: best.x, z: best.z + 5000, alt: Math.max(best.h, W.terrainHeight(best.x, best.z + 5000)) + 350, hdg: 0 };
+    }
+    const m = missionBase({
+      id: 'FREE', name: 'Free roam', brief: 'Fly anywhere.', tips: [], start: st, startOpts: so, fuelScale: 0.001,
+      carrier: start === 'carrier',
+      setup(ctx) {
+        ctx.title = 'Free roam'; ctx.canEndEarly = true; ctx.earlyPenalty = 0; ctx.lowFloor = undefined; ctx.mapRange = 60000;
+        ctx.hint = 'Free roam · K or the pause menu ends the flight';
+        ctx.obj('Free flight', 0);
+      },
+      update() {},
+      onTouchdown(ctx, td) { const g = ctx.gradeLanding(td); ctx.f.hud.message('Touchdown: ' + g.text, W.HUDCOL.CYAN, 3); }
+    });
+    if (start === 'carrier') m.start = W.resolveStart(m, ac, branch);
+    return m;
+  };
 })();

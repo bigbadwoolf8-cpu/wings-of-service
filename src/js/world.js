@@ -28,7 +28,7 @@
         if (!best || sl < best.sl) best = { x, z, h, sl };
       }
       if (best && best.sl < 40) {
-        const nearBase = Math.hypot(best.x, best.z) < 3800 || Math.hypot(best.x - W.RANGE.x, best.z - W.RANGE.z) < 3200;
+        const nearBase = Math.hypot(best.x, best.z) < 3800 || Math.hypot(best.x - W.RANGE.x, best.z - W.RANGE.z) < 3200 || (W.AIRFIELDS || []).some(a => Math.hypot(best.x - a.x, best.z - a.z) < 3800);
         if (!nearBase) t = { i, j, x: best.x, z: best.z, h: best.h, r: 220 + hash(i, j) * 420 * (1 - best.sl / 60), seed: (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0 };
       }
     }
@@ -291,6 +291,7 @@ void main() {
       this.terrain = new W.TerrainClipmap(s, o.quality);
       this.decor = new Decor(s, o.quality);
       this.buildAirfield();
+      this.buildOutlying();
       this.buildBaseDetail();
       this.towns = W.Towns ? new W.Towns(s, o.quality, this) : null;
       this.buildRoads();
@@ -309,6 +310,30 @@ void main() {
     get sunDir() { return W.ATM.U.uSunDir.value; }
     setTime(h) { this.atm.setTime(h); this.night = this.atm.night; }
     setWeather(k) { this.atm.setWeather(k); this.weather = this.atm.weather; this.clouds.dispose(); this.clouds = new Clouds(this.scene, this.weather.clouds); }
+    // outlying airfields: runway, taxiway, apron, hangars, tower, lights (runway 36 like the home base)
+    buildOutlying() {
+      const s = this.scene, white = pm(0xe6e6e6, { roughness: 0.7 }), lp = [];
+      this.outlying = [];
+      (W.AIRFIELDS || []).forEach(A => {
+        const g = new T.Group(), e = A.elev; g.position.set(A.x, 0, A.z);
+        const rw = new T.Mesh(new T.BoxGeometry(A.width, 0.4, A.len), pm(0x34363a)); rw.position.set(0, e + 0.05, 0); g.add(rw);
+        for (let z = -A.len / 2 + 120; z < A.len / 2 - 120; z += 60) { const d = new T.Mesh(new T.PlaneGeometry(0.9, 30), white); d.rotation.x = -Math.PI / 2; d.position.set(0, e + 0.27, z); g.add(d); }
+        [1, -1].forEach(end => { for (let i = -4; i <= 4; i++) { if (!i) continue; const b = new T.Mesh(new T.PlaneGeometry(1.8, 30), white); b.rotation.x = -Math.PI / 2; b.position.set(i * 4.4, e + 0.27, end * (A.len / 2 - 25)); g.add(b); } });
+        const tw = new T.Mesh(new T.BoxGeometry(20, 0.3, A.len - 300), pm(0x3a3c3f)); tw.position.set(140, e + 0.03, 0); g.add(tw);
+        const ap = new T.Mesh(new T.BoxGeometry(200, 0.3, 320), pm(0x3d4043)); ap.position.set(260, e + 0.03, 150); g.add(ap);
+        for (let i = 0; i < 3; i++) { const h = new T.Mesh(new T.BoxGeometry(50, 15, 44), pm(0x80868c)); h.position.set(400, e + 7.5, 60 + i * 62); g.add(h); }
+        const tower = new T.Mesh(new T.BoxGeometry(8, 22, 8), pm(0xb8bcc0)); tower.position.set(240, e + 11, -120); g.add(tower);
+        const cab = new T.Mesh(new T.BoxGeometry(12, 5, 12), pm(0x2a4a66)); cab.position.set(240, e + 24.5, -120); g.add(cab);
+        for (let z = -A.len / 2; z <= A.len / 2; z += 60) lp.push(A.x + A.width / 2 + 1, e + 0.6, A.z + z, A.x - A.width / 2 - 1, e + 0.6, A.z + z);
+        for (let d = 60; d <= 600; d += 30) for (let x = -6; x <= 6; x += 3) lp.push(A.x + x, e + 1, A.z + A.len / 2 + d);
+        s.add(g); this.outlying.push(g);
+      });
+      if (lp.length) {
+        const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lp, 3));
+        this.outLights = new T.Points(lg, new T.PointsMaterial({ color: new T.Color(0xfff1b0).multiplyScalar(6), size: 2.5, sizeAttenuation: false }));
+        s.add(this.outLights);
+      }
+    }
     buildAirfield() {
       const R = W.RUNWAY, s = this.scene, grp = new T.Group();
       const rw = new T.Mesh(new T.BoxGeometry(R.width, 0.4, R.len), pm(0x2e3033)); rw.position.set(0, R.elev + 0.05, 0); grp.add(rw);
@@ -447,6 +472,8 @@ void main() {
         return { type: 'deck', h, vel: C.vel() };
       }
       if (Math.abs(x - R.x) < R.width / 2 + 2 && Math.abs(z - R.z) < R.len / 2 + 5) return { type: 'runway', h: R.elev + 0.25, vel: null };
+      const AF = W.AIRFIELDS;
+      for (let i = 0; AF && i < AF.length; i++) { const A = AF[i]; if (Math.abs(x - A.x) < A.width / 2 + 2 && Math.abs(z - A.z) < A.len / 2 + 5) return { type: 'runway', h: A.elev + 0.25, vel: null, field: A }; }
       const th = W.terrainHeight(x, z);
       if (th < 0) return { type: 'water', h: 0, vel: null };
       return { type: 'terrain', h: th, vel: null };

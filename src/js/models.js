@@ -324,6 +324,7 @@
 
   // Build an aircraft model for an AC entry. Origin = centre of gravity on fuselage axis. Forward = -Z.
   W.buildAircraft = function (ac, nationInsignia) {
+    if (W.buildGltfAircraft && W.useGltf !== false) { const gm = W.buildGltfAircraft(ac); if (gm) return gm; }
     B = {}; curCamo = CAMO[ac.id] || null;
     const c = ac.color, grp = new T.Group();
     const ins = nationInsignia;

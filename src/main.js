@@ -11,6 +11,7 @@ ipcMain.handle('wos-save', (e, key, text) => { const p = keyPath(key); fs.writeF
 ipcMain.handle('wos-load', (e, key) => { const p = keyPath(key); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null; });
 ipcMain.handle('wos-remove', (e, key) => { const p = keyPath(key); if (fs.existsSync(p)) fs.unlinkSync(p); return true; });
 ipcMain.handle('wos-asset', (e, name) => { const p = path.join(__dirname, 'data', String(name).replace(/[^a-z0-9_.-]/gi, '')); const b = fs.readFileSync(p); return /\.gz$/.test(p) ? zlib.gunzipSync(b) : b; });
+ipcMain.handle('wos-model', (e, name) => { const p = path.join(__dirname, 'models', String(name).replace(/[^a-z0-9_.-]/gi, '')); return fs.existsSync(p) ? fs.readFileSync(p) : null; });
 ipcMain.handle('wos-quit', () => app.quit());
 ipcMain.handle('wos-fullscreen', () => { if (win) win.setFullScreen(!win.isFullScreen()); });
 

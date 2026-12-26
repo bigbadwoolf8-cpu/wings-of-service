@@ -116,3 +116,6 @@ ul { padding-left: 20px; } li { margin: 5px 0; line-height: 1.4; }
 
 .padmode .padfocus, .padfocus:focus { outline: 3px solid var(--gold2); outline-offset: 2px; box-shadow: 0 0 18px rgba(240,207,98,0.45); }
 .padmode, .padmode * { cursor: none !important; }
+table.credits { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.credits th, table.credits td { text-align: left; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); vertical-align: top; }
+table.credits td.small { word-break: break-all; }
