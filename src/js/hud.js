@@ -7,6 +7,7 @@
   const GREEN = '#7dff9a', AMBER = '#ffc04d', RED = '#ff5050', CYAN = '#6fd6ff', WHITE = '#e9f1f7';
 
   class HUD {
+    setFps(f, k) { const now = performance.now(); if (this._ft && now - this._ft < 500) return; this._ft = now; let e = document.getElementById('fps'); if (!e) { e = document.createElement('div'); e.id = 'fps'; e.style.cssText = 'position:fixed;left:8px;top:6px;font:12px monospace;color:#9f9;z-index:50;pointer-events:none;text-shadow:0 0 3px #000'; document.body.appendChild(e); } e.textContent = Math.round(f) + ' fps · ' + Math.round(k * 100) + '% res'; e.style.display = ''; }
     constructor(canvas) { this.c = canvas; this.x = canvas.getContext('2d'); this.msgs = []; this.resize(); window.addEventListener('resize', () => this.resize()); }
     resize() { this.c.width = window.innerWidth; this.c.height = window.innerHeight; }
     message(text, color, dur) { this.msgs.push({ text, color: color || WHITE, t: dur || 5 }); if (this.msgs.length > 5) this.msgs.shift(); }

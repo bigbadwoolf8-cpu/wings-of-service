@@ -146,7 +146,7 @@
             <button class="btn" id="controls">Controls</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 2.0 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 2.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
       this.on('#new', () => this.slots(true));
@@ -503,6 +503,8 @@
             <label>Master volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></label>
             <label class="chk"><input type="checkbox" id="voice" ${S.voice ? 'checked' : ''}> Instructor voice (text-to-speech)</label>
             <label>Graphics quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <label>Resolution <select id="resmode"><option value="auto">Auto (holds the frame rate)</option><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="55">55%</option></select></label>
+            <label><input type="checkbox" id="showfps"> Show frame rate</label>
             <label>Crepuscular rays <select id="godrays"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>
             <label>Time of day <select id="tod"><option value="auto">Varies by sortie</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option></select></label>
             <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option></select></label>
@@ -531,13 +533,13 @@
         </div>
         <div class="row"><button class="btn primary" id="save">Save and go back</button></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units;
+      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units;
       const id = setInterval(() => { const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
       this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {
         clearInterval(id);
-        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value;
+        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value;
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
         r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.value; });

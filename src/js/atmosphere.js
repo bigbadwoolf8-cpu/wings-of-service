@@ -267,8 +267,8 @@ vec3 skyRadiance(vec3 camPos, vec3 dir, float disks) {
       U.uTime.value += dt;
       if (this.flow > 0 && dt > 0) { this.hours = (this.hours + dt * this.flow / 3600) % 24; this.updateSun(); }
       const L = this.last, now = U.uTime.value;
-      const moved = L.dir.angleTo(U.uSunDir.value) > 0.004, alt = Math.abs(camPos.y - L.alt) > 900, key = this.weatherKey;
-      if (force || this.dirty || ((moved || alt) && now - L.t > 2) || key !== L.key) {
+      const moved = L.dir.angleTo(U.uSunDir.value) > 0.006, alt = Math.abs(camPos.y - L.alt) > 2200, key = this.weatherKey;
+      if (force || this.dirty || ((moved || alt) && now - L.t > 8) || key !== L.key) {
         this.dirty = false; L.dir.copy(U.uSunDir.value); L.alt = camPos.y; L.t = now; L.key = key;
         this.renderEnv(camPos, scene);
       }

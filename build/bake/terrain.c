@@ -61,7 +61,7 @@ static inline float clampf(float v, float a, float b) { return v < a ? a : v > b
 // ---------------------------------------------------------------- world layout (must match terrain.js)
 #define FIELD_ELEV 40.0f
 typedef struct { float x, z, hx, hz, elev, blend; } Flat;
-static const Flat FLATS[2] = { { 0, 0, 420, 2300, FIELD_ELEV, 2000 }, { -7000, -11000, 1200, 1200, 60, 1500 } };
+static const Flat FLATS[2] = { { 300, 0, 1600, 2800, FIELD_ELEV, 2500 }, { -7000, -11000, 1200, 1200, 60, 1500 } };
 static float flatMix(float x, float z, float h) {
   for (int i = 0; i < 2; i++) {
     const Flat *F = &FLATS[i];
@@ -88,10 +88,10 @@ static float continental(float x, float z) {
   float inland = smooth(4000, 60000, d);
   float mMask = smooth(0.42f, 0.7f, fbm(wx / 90000.f, wz / 90000.f, 25, 3, 2, 0.5f) * 0.5f + 0.5f + 0.25f * inland) * smooth(6000, 26000, distO) * smooth(2000, 20000, d);
   float plains = 15 + 0.0025f * fmaxf(0, d) + 90 * (fbm(wx / 9000.f, wz / 9000.f, 26, 4, 2, 0.5f) * 0.5f + 0.5f) * smooth(0, 8000, d);
-  float hills = 260 * powf(fmaxf(0, fbm(wx / 16000.f, wz / 16000.f, 27, 5, 2, 0.5f) + 0.25f), 1.4f) * smooth(3000, 14000, distO);
+  float hills = 420 * powf(fmaxf(0, fbm(wx / 14000.f, wz / 14000.f, 27, 5, 2, 0.5f) + 0.3f), 1.3f) * smooth(2500, 9000, distO);
   float mtn = 3300 * powf(ridged(wx / 42000.f, wz / 42000.f, 28, 6), 1.6f) * mMask;
-  float basin = smooth(4500, 20000, distO) * smooth(2500, 9000, sqrtf((x + 7000) * (x + 7000) + (z + 11000) * (z + 11000)));
-  float hl = 30 + (plains - 30) * (0.25f + 0.75f * basin) + hills * basin + mtn * smooth(6000, 26000, distO) * smooth(4000, 15000, sqrtf((x + 7000) * (x + 7000) + (z + 11000) * (z + 11000)));
+  float basin = smooth(2500, 9000, distO) * smooth(1800, 6000, sqrtf((x + 7000) * (x + 7000) + (z + 11000) * (z + 11000)));
+  float hl = 30 + (plains - 30) * (0.25f + 0.75f * basin) + hills * basin + mtn * smooth(7000, 20000, distO) * smooth(3500, 12000, sqrtf((x + 7000) * (x + 7000) + (z + 11000) * (z + 11000)));
   float sea = -18 - 0.012f * fmaxf(0, -d) - 1800 * smooth(20000, 120000, -d);
   float h = sea + (hl - sea) * land;
   h = h + (220 + 600 * powf(fmaxf(0, fbm(x / 7000.f, z / 7000.f, 29, 4, 2, 0.5f) + 0.3f), 1.5f) - h) * isl * (h < 20 ? 1 : 0);
@@ -244,6 +244,24 @@ static void write_ppm(const char *path, const Grid *g, int mode) {
   fclose(f);
 }
 
+// horizon-based ambient occlusion (sky visibility) from the final heights
+static void bake_ao(const Grid *g, unsigned char *out, float step0) {
+  int n = g->n;
+  for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+    float h0 = g->h[y * n + x], occ = 0;
+    for (int k = 0; k < 8; k++) {
+      float a = k * 0.785398f, dx = cosf(a), dz = sinf(a), mx = 0, t = step0;
+      for (int s = 0; s < 8; s++, t *= 1.9f) {
+        int xx = x + (int)lrintf(dx * t / g->cell), zz = y + (int)lrintf(dz * t / g->cell);
+        if (xx < 0 || zz < 0 || xx >= n || zz >= n) break;
+        float e = (fmaxf(g->h[zz * n + xx], 0) - fmaxf(h0, 0)) / t; if (e > mx) mx = e;
+      }
+      occ += mx / sqrtf(1 + mx * mx); // sine of the horizon angle
+    }
+    out[(size_t)y * n + x] = (unsigned char)clampf((1 - occ / 8 * 1.3f) * 255, 0, 255);
+  }
+}
+
 // ---------------------------------------------------------------- materials (tileable, 512x512 RGBA; A = height for blending)
 #define MS 512
 static void material(unsigned char *o, int kind) {
@@ -323,7 +341,8 @@ int main(int argc, char **argv) {
     float d1 = ridged(wx / 6000.f, wz / 6000.f, 41, 5) - 0.45f;
     float d2 = fbm(wx / 1800.f, wz / 1800.f, 42, 4, 2.1f, 0.5f);
     float d3 = fbm(wx / 650.f, wz / 650.f, 43, 3, 2.1f, 0.5f);
-    float h = base + rug * (520 * d1 + 120 * d2) + (12 + 50 * rug) * d3 + (1 - rug) * 22 * d2;
+    float d4 = ridged(wx / 3200.f, wz / 3200.f, 44, 4) - 0.42f;
+    float h = base + rug * (520 * d1 + 120 * d2) + (14 + 50 * rug) * d3 + (1 - rug) * (45 * d2 + 120 * d4);
     if (base < 0) h = base + 6 * d2; // keep the sea floor quiet
     if (base > 0 && h < 3) h = base > 3 ? 3 + base * 0.2f : h; // do not flood land with the new detail
     Rg.h[y * NR + x] = h;
@@ -370,6 +389,9 @@ int main(int argc, char **argv) {
   uint16_t *cH = malloc((size_t)NC * NC * 2), *rH = malloc((size_t)NR * NR * 2);
   for (long i = 0; i < (long)NC * NC; i++) cH[i] = (uint16_t)clampf(roundf((C.h[i] + 1500) * 10), 0, 65535);
   for (long i = 0; i < (long)NR * NR; i++) rH[i] = (uint16_t)clampf(roundf((Rg.h[i] + 1500) * 10), 0, 65535);
+  unsigned char *cAO = malloc((size_t)NC * NC), *rAO = malloc((size_t)NR * NR);
+  fprintf(stderr, "ambient occlusion\n");
+  bake_ao(&C, cAO, 1200); bake_ao(&Rg, rAO, 60);
   FILE *f = fopen(out, "wb");
   char hdr[1024];
   int hl = snprintf(hdr, sizeof hdr,
@@ -377,13 +399,14 @@ int main(int argc, char **argv) {
     "\"cont\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g},"
     "\"region\":{\"n\":%d,\"cell\":%g,\"ox\":%g,\"oz\":%g,\"fade\":4000},"
     "\"detail\":{\"n\":%d,\"cell\":2},\"material\":{\"n\":%d,\"count\":4},"
-    "\"order\":[\"contH\",\"contInfo\",\"regionH\",\"regionInfo\",\"detail\",\"materials\"]}",
+    "\"order\":[\"contH\",\"contInfo\",\"regionH\",\"regionInfo\",\"detail\",\"materials\",\"contAO\",\"regionAO\"]}",
     NC, CC, C.ox, C.oz, NR, RC, Rg.ox, Rg.oz, ND, MS);
   uint32_t L = (uint32_t)hl; fwrite("WOST", 1, 4, f); fwrite(&L, 4, 1, f); fwrite(hdr, 1, hl, f);
   long pos = 8 + hl; char z[16] = { 0 }; fwrite(z, 1, (16 - pos % 16) % 16, f);
   put(f, cH, (size_t)NC * NC * 2); put(f, cInfo, (size_t)NC * NC * 4);
   put(f, rH, (size_t)NR * NR * 2); put(f, rInfo, (size_t)NR * NR * 4);
   put(f, det, (size_t)ND * ND * 4); put(f, mats, (size_t)MS * MS * 4 * 4);
+  put(f, cAO, (size_t)NC * NC); put(f, rAO, (size_t)NR * NR);
   fclose(f);
   float hmin = 1e9f, hmax = -1e9f; for (long i = 0; i < (long)NR * NR; i++) { hmin = fminf(hmin, Rg.h[i]); hmax = fmaxf(hmax, Rg.h[i]); }
   fprintf(stderr, "done: region h %.0f..%.0f m\n", hmin, hmax);

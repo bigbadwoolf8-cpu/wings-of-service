@@ -88,7 +88,8 @@ attribute float aAlpha; attribute float aSide;
 varying float vAlpha; varying float vSide; varying vec3 vTr; varying vec3 vSc; varying float vH;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vAlpha = aAlpha; vSide = aSide; vH = wp.y;
+  // fade where the trail passes close to the camera so it never sweeps across the screen
+  vAlpha = aAlpha * smoothstep(12.0, 45.0, length(wp.xyz - cameraPosition)); vSide = aSide; vH = wp.y;
   atmAP(cameraPosition, wp.xyz, vTr, vSc);
   vec2 dd = wp.xz - cameraPosition.xz; wp.y -= dot(dd, dd) * uCurv;
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -109,7 +110,7 @@ void main() {
   vec3 col = 0.85 / 3.14159 * (sunL * (0.35 + 0.65 * max(uSunDir.y, 0.0)) + uSkyIrr * 1.2);
   gl_FragColor = vec4(col * vTr + vSc, a);
 }`;
-  const NPTS = 70, EMIT = 0.022;
+  const NPTS = 44, EMIT = 0.02;
   class Ribbons {
     constructor(scene) {
       this.scene = scene;

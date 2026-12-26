@@ -330,14 +330,14 @@ void main() {
       // shadow casting stand-in with a standard depth material
       const sm = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), blds.length);
       blds.forEach((b, k) => { dummy.position.set(b.x, b.y, b.z); dummy.rotation.set(0, b.rot, 0); dummy.scale.set(b.w, b.h, b.d); dummy.updateMatrix(); sm.setMatrixAt(k, dummy.matrix); });
-      sm.castShadow = true; sm.frustumCulled = false; grp.add(sm);
+      sm.castShadow = false; sm.visible = false; grp.add(sm);
     }
     if (roofs.length) {
       const g = new T.CylinderGeometry(0.72, 0.72, 1, 3, 1); g.rotateZ(Math.PI / 2); g.scale(1, 0.62, 1); g.translate(0, 0.31, 0);
       const im = new T.InstancedMesh(g, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), roofs.length);
       const rc = [[0.45, 0.18, 0.12], [0.25, 0.24, 0.24], [0.38, 0.22, 0.15], [0.3, 0.33, 0.36]];
       roofs.forEach((r, k) => { dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(0, r.rot, 0); dummy.scale.set(r.w, r.h, r.d); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); const c = rc[Math.floor(r.c * rc.length)]; col.setRGB(c[0], c[1], c[2]); im.setColorAt(k, col); });
-      im.castShadow = true; im.frustumCulled = false; grp.add(im);
+      im.frustumCulled = false; grp.add(im);
     }
     if (hangRoofs.length) {
       const g = new T.CylinderGeometry(0.5, 0.5, 1, 16, 1, false, 0, Math.PI); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.scale(1, 0.5, 1);
@@ -351,10 +351,10 @@ void main() {
       im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
     }
     if (trees.length) {
-      const g = new T.IcosahedronGeometry(1, 1); g.translate(0, 0.5, 0);
-      const im = new T.InstancedMesh(g, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), trees.length);
-      trees.forEach((t, k) => { const h = 6 + R() * 7; dummy.position.set(t[0], H(t[0], t[1]) + h * 0.2, t[1]); dummy.rotation.set(0, R() * 6, 0); dummy.scale.set(h * 0.4, h * 0.75, h * 0.4); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); col.setRGB(0.08 + R() * 0.04, 0.14 + R() * 0.04, 0.04); im.setColorAt(k, col); });
-      im.castShadow = true; im.frustumCulled = false; grp.add(im);
+      const TA = W.treeAssets();
+      const im = new T.InstancedMesh(TA.leaf, TA.mat, trees.length);
+      trees.forEach((t, k) => { const h = 7 + R() * 7; dummy.position.set(t[0], H(t[0], t[1]) - 0.3, t[1]); dummy.rotation.set(0, R() * 6, 0); dummy.scale.set(h * 0.75, h, h * 0.75); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); const v = 0.85 + R() * 0.3; col.setRGB(v, v, v * 0.9); im.setColorAt(k, col); });
+      im.frustumCulled = false; grp.add(im);
     }
     grp.userData.stats = { buildings: blds.length, roads: sol.roads, attempt: sol.attempt };
     return grp;

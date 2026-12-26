@@ -25,7 +25,21 @@
     resize() {
       const w = window.innerWidth, h = window.innerHeight;
       this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-      this.post.setSize(w, h, this.settings && this.settings.quality === 'low' ? 0 : 4);
+      const q = this.settings && this.settings.quality, k = this.renderScale || 1;
+      this.post.setSize(Math.max(320, Math.round(w * k)), Math.max(180, Math.round(h * k)), q === 'low' ? 0 : q === 'high' ? 4 : 2);
+    }
+    // Resolution scale: fixed from the settings, or adapted to hold the frame rate ("auto")
+    adaptResolution(dt) {
+      const S = this.settings || {}, mode = S.resolution || 'auto';
+      if (mode !== 'auto') { const k = +mode / 100 || 1; if (k !== this.renderScale) { this.renderScale = k; this.resize(); } return; }
+      const P = this.perf || (this.perf = { acc: 0, n: 0, t: 0 });
+      P.acc += dt; P.n++; P.t += dt;
+      if (P.t < 1.5) return;
+      const avg = P.acc / P.n; P.acc = 0; P.n = 0; P.t = 0;
+      let k = this.renderScale || 1;
+      if (avg > 1 / 44 && k > 0.5) k = Math.max(0.5, k - 0.1);
+      else if (avg < 1 / 57 && k < 1) k = Math.min(1, k + 0.05);
+      if (k !== this.renderScale) { this.renderScale = k; this.resize(); }
     }
 
     // opts: { ac, insignia, mission (def), params, branch, nation, onEnd }
@@ -157,8 +171,15 @@
     loop(now) {
       if (!this.running) return;
       requestAnimationFrame(this.loop);
-      let dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = now;
-      this.frame(dt);
+      // a missed frame is simulated in full (up to 0.1 s) and the step is smoothed so uneven frame
+      // pacing does not make the motion judder
+      const raw = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = now;
+      this.dtS = this.dtS ? this.dtS + (raw - this.dtS) * 0.3 : raw;
+      if (Math.abs(raw - this.dtS) > 0.05) this.dtS = raw;
+      this.adaptResolution(raw);
+      this.fps = this.fps ? this.fps + ((raw > 0 ? 1 / raw : 60) - this.fps) * 0.05 : 60;
+      if (this.settings && this.settings.showFps && this.hud && this.hud.setFps) this.hud.setFps(this.fps, this.renderScale || 1);
+      this.frame(this.dtS);
     }
     // One simulation + render frame. `forced` lets tests inject input without the keyboard.
     frame(dt, forced, noRender) {

@@ -23,6 +23,7 @@
     TD.region = Object.assign({}, R, { h: decodeH(take(R.n * R.n * 2), R.n) }); TD.region.info = take(R.n * R.n * 4);
     TD.detail = take(hdr.detail.n * hdr.detail.n * 4); TD.detailN = hdr.detail.n;
     TD.materials = take(hdr.material.n * hdr.material.n * 4 * 4); TD.matN = hdr.material.n;
+    if (hdr.order.indexOf('contAO') >= 0) { TD.cont.ao = take(C.n * C.n); TD.region.ao = take(R.n * R.n); }
     TD.ready = true;
   };
 
@@ -34,7 +35,7 @@
   W.RUNWAY = { x: 0, z: 0, len: 3000, width: 45, elev: FIELD_ELEV, south: 1500, north: -1500 };
   W.RANGE = { x: -7000, z: -11000, elev: 60 };
   W.COAST_X = 16500;
-  const FLATS = [{ x: 0, z: 0, hx: 420, hz: 2300, blend: 2000 }, { x: -7000, z: -11000, hx: 1200, hz: 1200, blend: 1500 }];
+  const FLATS = [{ x: 300, z: 0, hx: 1600, hz: 2800, blend: 2500 }, { x: -7000, z: -11000, hx: 1200, hz: 1200, blend: 1500 }];
   function bil(h, n, fx, fz) {
     fx = Math.min(Math.max(fx, 0), n - 1.001); fz = Math.min(Math.max(fz, 0), n - 1.001);
     const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, i = iz * n + ix;
@@ -100,7 +101,8 @@
       t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
       mats.push(t);
     }
-    tex = { regH: mkH(TD.region), contH: mkH(TD.cont), regI: mkI(TD.region), contI: mkI(TD.cont), det, mats };
+    const mkA = (g) => { const d = g.ao || new Uint8Array(g.n * g.n).fill(255); const t = new T.DataTexture(d, g.n, g.n, T.RedFormat, T.UnsignedByteType); t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
+    tex = { regH: mkH(TD.region), contH: mkH(TD.cont), regI: mkI(TD.region), contI: mkI(TD.cont), regA: mkA(TD.region), contA: mkA(TD.cont), det, mats };
     return tex;
   }
 
@@ -123,9 +125,9 @@ float detFetch(vec2 f) {
 }
 float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float flatMask(vec2 p) {
-  vec2 d1 = max(abs(p - vec2(0.0, 0.0)) - vec2(420.0, 2300.0), 0.0);
+  vec2 d1 = max(abs(p - vec2(300.0, 0.0)) - vec2(1600.0, 2800.0), 0.0);
   vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0, 1200.0), 0.0);
-  return smoothT(0.0, 2000.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
+  return smoothT(0.0, 2500.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
 }
 float regionW(vec2 p) {
   vec2 r = (p - uRegion.xy) / uRegion.z;
@@ -183,7 +185,7 @@ void main() {
 #include <common>
 #include <logdepthbuf_pars_fragment>
 ${W.ATM.GLSL}
-uniform sampler2D tRegI; uniform sampler2D tContI; uniform sampler2D tDetail;
+uniform sampler2D tRegI; uniform sampler2D tContI; uniform sampler2D tDetail; uniform sampler2D tRegA; uniform sampler2D tContA; uniform sampler2D tRegS; uniform sampler2D tContS;
 uniform sampler2D tGrass; uniform sampler2D tRock; uniform sampler2D tSand; uniform sampler2D tSnow;
 uniform vec4 uRegion; uniform vec4 uCont; uniform vec4 uInner;
 uniform vec3 uSkyIrr; uniform vec3 uGroundIrr; uniform vec3 uHorizon; uniform vec3 uZenith; uniform float uTime;
@@ -208,16 +210,17 @@ void main() {
   vec2 rr = (p - uRegion.xy) / uRegion.z;
   float w = 0.0;
   if (rr.x > 0.0 && rr.y > 0.0 && rr.x < uRegion.w - 1.0 && rr.y < uRegion.w - 1.0) w = smoothT(0.0, 2000.0, min(min(rr.x, rr.y), min(uRegion.w - 1.0 - rr.x, uRegion.w - 1.0 - rr.y)) * uRegion.z);
-  vec4 ic = texture2D(tContI, ((p - uCont.xy) / uCont.z + 0.5) / uCont.w);
-  vec4 info = ic;
-  if (w > 0.0) info = mix(ic, texture2D(tRegI, (rr + 0.5) / uRegion.w), w);
+  vec2 cuv = ((p - uCont.xy) / uCont.z + 0.5) / uCont.w, ruv = (rr + 0.5) / uRegion.w;
+  vec4 ic = texture2D(tContI, cuv);
+  vec4 info = ic; float ao = texture2D(tContA, cuv).r, shd = texture2D(tContS, cuv).r;
+  if (w > 0.0) { info = mix(ic, texture2D(tRegI, ruv), w); ao = mix(ao, texture2D(tRegA, ruv).r, w); shd = mix(shd, texture2D(tRegS, ruv).r, w); }
   vec3 nb = decN(info);
   vec2 g = -nb.xz / max(nb.y, 0.05);
   // detail slopes (same amplitudes as the height function)
   float hb = vH;
   float a1 = (3.0 + 7.0 * smoothT(40.0, 1200.0, hb));
-  vec2 fd = p - vec2(0.0, 0.0); vec2 d1 = max(abs(fd) - vec2(420.0, 2300.0), 0.0); vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0), 0.0);
-  float fm = smoothT(0.0, 2000.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
+  vec2 fd = p - vec2(300.0, 0.0); vec2 d1 = max(abs(fd) - vec2(1600.0, 2800.0), 0.0); vec2 d2 = max(abs(p - vec2(-7000.0, -11000.0)) - vec2(1200.0), 0.0);
+  float fm = smoothT(0.0, 2500.0, length(d1)) * smoothT(0.0, 1500.0, length(d2));
   vec4 dt1 = texture2D(tDetail, p * 0.5 / 512.0);
   g += (dt1.yz * 2.0 - 1.0) / 8.0 * a1 * fm * 0.5 * (1.0 - smoothT(4000.0, 9000.0, dist));
   float a2 = 60.0 * (1.0 - w) * smoothT(0.0, 300.0, hb);
@@ -271,15 +274,23 @@ void main() {
       cR = rx * bw.x + ry * bw.y + rz * bw.z;
     }
     // grass variations: farmland patchwork on lowland flats, darker forest, dry grass higher up
-    vec3 grass = cG.rgb * 0.6; grass = mix(vec3(dot(grass, vec3(0.3, 0.55, 0.15))), grass, 0.72);
-    vec2 cell = floor((p + (vec2(macro, var) - 0.5) * 240.0) / vec2(430.0, 310.0));
+    vec3 grass = cG.rgb * 0.58; grass = mix(vec3(dot(grass, vec3(0.3, 0.55, 0.15))), grass, 0.55);
+    // meadow colour drifts between lush, olive and dry grass over several scales (no straight edges)
+    float g1 = texture2D(tDetail, p / 21000.0 + 0.11).a, g2 = texture2D(tDetail, vec2(0.6 * p.x - 0.8 * p.y, 0.8 * p.x + 0.6 * p.y) / 6500.0 + 0.53).a;
+    vec3 gt = mix(vec3(0.92, 1.0, 0.78), vec3(1.05, 0.98, 0.72), smoothT(0.3, 0.7, g1));
+    gt = mix(gt, vec3(1.32, 1.08, 0.7), smoothT(0.5, 0.78, g2) * 0.75);
+    gt = mix(gt, vec3(0.78, 0.9, 0.72), smoothT(0.62, 0.85, var) * 0.5);
+    grass *= gt;
+    // small irregular fields on gentle valley floors only, with soft, warped edges and muted colours
+    vec2 wq = p + (vec2(texture2D(tDetail, p / 1400.0).a, texture2D(tDetail, p / 1400.0 + 0.37).a) - 0.5) * 520.0;
+    vec2 cell = floor(wq / vec2(260.0, 190.0)); vec2 cf = fract(wq / vec2(260.0, 190.0));
     float ch = hash12(cell);
-    float farm = (1.0 - smoothT(0.03, 0.07, slope)) * (1.0 - smoothT(250.0, 420.0, h)) * step(0.32, ch) * (1.0 - smoothT(0.58, 0.66, macro));
-    vec3 fieldTint = ch < 0.5 ? vec3(1.25, 1.02, 0.55) : ch < 0.65 ? vec3(1.1, 0.78, 0.55) : ch < 0.85 ? vec3(0.8, 1.05, 0.7) : vec3(1.1, 1.05, 0.8);
-    float rows = 1.0 + 0.08 * sin(dot(p, ch < 0.6 ? vec2(0.9, 0.15) : vec2(0.12, 0.95))) * (1.0 - smoothT(150.0, 600.0, dist));
-    grass = mix(grass, grass * fieldTint * rows, farm);
-    float forest = smoothT(0.58, 0.64, macro) * (1.0 - smoothT(1500.0, 1800.0, h)) * (1.0 - farm);
-    grass = mix(grass, grass * vec3(0.48, 0.62, 0.5), forest);
+    float edge = smoothT(0.0, 0.06, min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y)));
+    float farm = (1.0 - smoothT(0.02, 0.05, slope)) * (1.0 - smoothT(120.0, 300.0, h)) * step(0.45, ch) * (1.0 - smoothT(0.5, 0.6, macro)) * edge * smoothT(0.4, 0.6, texture2D(tDetail, p / 5000.0).a);
+    vec3 fieldTint = ch < 0.65 ? vec3(1.08, 0.98, 0.78) : ch < 0.8 ? vec3(1.02, 0.9, 0.78) : vec3(0.92, 1.04, 0.9);
+    grass = mix(grass, grass * fieldTint, farm * (1.0 - smoothT(3000.0, 15000.0, dist)) * 0.8);
+    float forest = smoothT(0.56, 0.68, macro) * (1.0 - smoothT(1500.0, 1800.0, h)) * (1.0 - farm);
+    grass = mix(grass, grass * vec3(0.55, 0.66, 0.56), forest * 0.8);
     grass = mix(grass, vec3(dot(grass, vec3(0.33))) * vec3(1.25, 1.05, 0.72), smoothT(500.0, 1500.0, h) * (0.55 + 0.35 * var));
     grass *= mix(1.0, 0.75, smoothT(0.55, 0.85, flow)); // wetter along drainage lines
     grass = mix(grass, vec3(0.2, 0.16, 0.11) * (0.8 + 0.4 * cG.a), soil * 0.7); // bare soil and gravel on sediment fans
@@ -289,14 +300,15 @@ void main() {
     float mx = max(max(hG, hR), max(hS, hN)) - 0.25;
     vec4 bwt = max(vec4(hG, hR, hS, hN) - mx, 0.0); bwt.y *= step(0.01, wRock); bwt.z *= step(0.01, wSand); bwt.w *= step(0.01, wSnow);
     bwt /= max(dot(bwt, vec4(1.0)), 1e-4);
-    vec3 alb = grass * bwt.x + cR.rgb * 0.8 * bwt.y + cS.rgb * vec3(0.62, 0.58, 0.52) * bwt.z + cN.rgb * bwt.w;
+    vec3 alb = grass * bwt.x + cR.rgb * vec3(0.55, 0.5, 0.44) * bwt.y + cS.rgb * vec3(0.62, 0.58, 0.52) * bwt.z + cN.rgb * bwt.w;
     // macro brightness variation to break uniformity at distance
     alb *= 0.85 + 0.3 * var;
     // rivers along strong drainage on flat ground
     float river = smoothT(0.80, 0.86, flow) * (1.0 - smoothT(0.01, 0.04, slope)) * (1.0 - smoothT(900.0, 1300.0, h));
     float NL = max(dot(n, L), 0.0);
-    vec3 amb = mix(uGroundIrr, uSkyIrr, 0.5 + 0.5 * n.y) * (0.75 + 0.25 * (1.0 - smoothT(0.5, 0.9, flow)));
-    col = alb / 3.14159 * (sunL * NL + amb);
+    float aoK = ao * ao;
+    vec3 amb = mix(uGroundIrr, uSkyIrr, 0.5 + 0.5 * n.y) * aoK * 0.85;
+    col = alb / 3.14159 * (sunL * NL * shd * mix(0.75, 1.0, ao) + amb);
     float specS = pow(max(dot(reflect(-V, n), L), 0.0), 40.0) * bwt.w * 0.3; // snow glint
     col += sunL * specS * 0.05;
     if (river > 0.0) {
@@ -308,6 +320,30 @@ void main() {
   }
   col = col * vT + vS;
   gl_FragColor = vec4(col, 1.0);
+}`;
+
+  const SHADOW_F = `
+${W.ATM.GLSL}
+${HEIGHT_GLSL}
+uniform vec4 uGrid;
+void main() {
+  vec2 p = uGrid.xy + (gl_FragCoord.xy - 0.5) * uGrid.z;
+  float w; float h = max(baseH(p, w), 0.0) + 2.0;
+  vec3 L = uSunDir;
+  float lh = length(L.xz);
+  float vis = smoothstep(-0.03, 0.03, L.y);
+  if (lh > 1e-3 && vis > 0.0) {
+    vec2 dir = L.xz / lh; float tanE = L.y / lh;
+    float t = uGrid.z * 1.2;
+    for (int i = 0; i < 28; i++) {
+      vec2 q = p + dir * t; float wq; float hq = max(baseH(q, wq), 0.0);
+      float clear = h + t * tanE - hq;
+      vis = min(vis, smoothstep(-t * 0.02, t * 0.02, clear));
+      if (vis < 0.01 || h + t * tanE > 5200.0) break;
+      t *= 1.22;
+    }
+  }
+  gl_FragColor = vec4(vis, vis, vis, 1.0);
 }`;
 
   // ---------------- clipmap renderer ----------------
@@ -331,6 +367,7 @@ void main() {
       const A = W.ATM.U, Rg = TD.region, C = TD.cont;
       const shared = {
         tRegH: { value: tx.regH }, tContH: { value: tx.contH }, tRegI: { value: tx.regI }, tContI: { value: tx.contI }, tDetail: { value: tx.det },
+        tRegA: { value: tx.regA }, tContA: { value: tx.contA }, tRegS: { value: null }, tContS: { value: null },
         tGrass: { value: tx.mats[0] }, tRock: { value: tx.mats[1] }, tSand: { value: tx.mats[2] }, tSnow: { value: tx.mats[3] },
         uRegion: { value: new T.Vector4(Rg.ox, Rg.oz, Rg.cell, Rg.n) }, uCont: { value: new T.Vector4(C.ox, C.oz, C.cell, C.n) }, uM: { value: M },
       };
@@ -344,7 +381,24 @@ void main() {
         scene.add(mesh);
         this.levels.push(mesh);
       }
-      this.scene = scene;
+      this.scene = scene; this.shared = shared;
+      // sun visibility maps: rendered on the GPU from the heightmaps whenever the sun moves
+      const mkRT = n => { const r = new T.WebGLRenderTarget(n, n, { depthBuffer: false }); r.texture.minFilter = T.LinearMipmapLinearFilter; r.texture.magFilter = T.LinearFilter; r.texture.generateMipmaps = true; return r; };
+      this.sRT = { reg: mkRT(Rg.n), cont: mkRT(C.n) };
+      shared.tRegS.value = this.sRT.reg.texture; shared.tContS.value = this.sRT.cont.texture;
+      this.shMat = new T.ShaderMaterial({ uniforms: Object.assign({}, A, shared, { uGrid: { value: new T.Vector4() } }), vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: SHADOW_F, depthTest: false, depthWrite: false });
+      this.shScene = new T.Scene(); const q = new T.Mesh(new T.PlaneGeometry(2, 2), this.shMat); q.frustumCulled = false; this.shScene.add(q);
+      this.shCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.lastSun = new T.Vector3(0, -2, 0);
+    }
+    // re-render the terrain shadow maps when the light has moved
+    updateShadows(renderer, force) {
+      const s = W.ATM.U.uSunDir.value;
+      if (!force && this.lastSun.angleTo(s) < 0.006) return;
+      this.lastSun.copy(s);
+      const prev = renderer.getRenderTarget(), Rg = TD.region, C = TD.cont;
+      this.shMat.uniforms.uGrid.value.set(Rg.ox, Rg.oz, Rg.cell, Rg.n); renderer.setRenderTarget(this.sRT.reg); renderer.render(this.shScene, this.shCam);
+      this.shMat.uniforms.uGrid.value.set(C.ox, C.oz, C.cell, C.n); renderer.setRenderTarget(this.sRT.cont); renderer.render(this.shScene, this.shCam);
+      renderer.setRenderTarget(prev);
     }
     update(cam) {
       const M = this.M;
@@ -356,7 +410,7 @@ void main() {
         prev = { s, c };
       });
     }
-    dispose() { this.levels.forEach(m => { this.scene.remove(m); m.material.dispose(); }); this.geo.dispose(); }
+    dispose() { this.levels.forEach(m => { this.scene.remove(m); m.material.dispose(); }); this.geo.dispose(); this.sRT.reg.dispose(); this.sRT.cont.dispose(); this.shMat.dispose(); }
   }
   W.TerrainClipmap = TerrainClipmap;
   W.terrainDetailTexture = () => textures().det;

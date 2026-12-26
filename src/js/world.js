@@ -43,13 +43,54 @@
   W.inTown = function (x, z, pad) { return W.townsNear(x, z, 1500).some(t => Math.hypot(t.x - x, t.z - z) < t.r + (pad || 0)); };
   function onRunwayArea(x, z) { return x > -480 && x < 1460 && Math.abs(z) < 2450; }
 
+  // ---------- Tree billboards: two crossed quads with a painted canopy (broadleaf | conifer atlas) ----------
+  let treeAssets = null;
+  W.treeAssets = function () {
+    if (treeAssets) return treeAssets;
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+    let s = 7; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    // broadleaf (left half)
+    g.fillStyle = '#4a3423'; g.fillRect(122, 330, 12, 182);
+    for (let i = 0; i < 70; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()), x = 128 + Math.cos(a) * d * 100, y = 210 + Math.sin(a) * d * 150 * 0.8 - 10, rad = 26 + r() * 30;
+      const sh = 0.55 + 0.45 * (1 - (y - 60) / 320) + (x - 128) / 600;
+      const grd = g.createRadialGradient(x - rad * 0.3, y - rad * 0.4, rad * 0.1, x, y, rad);
+      const k = Math.max(0.3, Math.min(1.2, sh));
+      grd.addColorStop(0, `rgb(${Math.round(110 * k)},${Math.round(150 * k)},${Math.round(70 * k)})`); grd.addColorStop(1, `rgb(${Math.round(45 * k)},${Math.round(75 * k)},${Math.round(30 * k)})`);
+      g.fillStyle = grd; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    // conifer (right half)
+    g.fillStyle = '#3d2b1c'; g.fillRect(377, 420, 14, 92);
+    for (let i = 0; i < 11; i++) {
+      const y0 = 40 + i * 36, wdt = 20 + i * 10.5;
+      const grd = g.createLinearGradient(384 - wdt, 0, 384 + wdt, 0);
+      grd.addColorStop(0, '#1b3320'); grd.addColorStop(0.55, '#2f5534'); grd.addColorStop(1, '#16291a');
+      g.fillStyle = grd; g.beginPath(); g.moveTo(384, y0); g.lineTo(384 + wdt + r() * 8, y0 + 70); g.lineTo(384 - wdt - r() * 8, y0 + 70); g.closePath(); g.fill();
+    }
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    const mkGeo = (u0, u1) => {
+      const pos = [], uv = [], nor = [], idx = [];
+      for (let q = 0; q < 2; q++) {
+        const ang = q * Math.PI / 2, cx = Math.cos(ang) * 0.5, cz = Math.sin(ang) * 0.5, b = pos.length / 3;
+        pos.push(-cx, 0, -cz, cx, 0, cz, cx, 1, cz, -cx, 1, -cz); uv.push(u0, 0, u1, 0, u1, 1, u0, 1);
+        for (let k = 0; k < 4; k++) nor.push(0, 1, 0);
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2); // both windings, normals kept upward
+      }
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
+      return geo;
+    };
+    const mat = new T.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: T.FrontSide, roughness: 1, metalness: 0, color: 0xffffff });
+    treeAssets = { leaf: mkGeo(0, 0.5), con: mkGeo(0.5, 1), mat };
+    return treeAssets;
+  };
+
   // ---------- Trees near the camera (instanced, chunked) ----------
   class Decor {
     constructor(scene, quality) {
       this.scene = scene; this.quality = quality; this.size = 1500;
       this.radius = quality === 'low' ? 1 : quality === 'high' ? 3 : 2;
       this.chunks = new Map();
-      this.geo = { con: new T.ConeGeometry(1, 1, 7), leaf: new T.IcosahedronGeometry(1, 1), trunk: new T.CylinderGeometry(0.12, 0.18, 1, 5) };
+      this.geo = { con: new T.ConeGeometry(1, 1, 6), leaf: new T.IcosahedronGeometry(1, 0), trunk: new T.CylinderGeometry(0.12, 0.18, 1, 4) };
       this.geo.con.translate(0, 0.5, 0); this.geo.leaf.translate(0, 0.5, 0); this.geo.trunk.translate(0, 0.5, 0);
       // lumpy canopy
       const p = this.geo.leaf.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.85 + 0.3 * hash(i * 7, 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * (0.9 + 0.2 * hash(i, 9)), p.getZ(i) * k); } this.geo.leaf.computeVertexNormals();
@@ -60,7 +101,7 @@
       const S = this.size, grp = new T.Group(), ox = cx * S, oz = cz * S, dummy = new T.Object3D(), col = new T.Color();
       const con = [], leaf = [];
       const rng = k => hash(cx * 9173 + k * 31, cz * 7919 + k * 17);
-      const tries = this.quality === 'high' ? 2600 : this.quality === 'low' ? 800 : 1600;
+      const tries = this.quality === 'high' ? 3000 : this.quality === 'low' ? 1000 : 2000;
       const towns = W.townsNear(ox, oz, S + 1500);
       for (let k = 0; k < tries; k++) {
         const x = ox + (rng(k) - 0.5) * S, z = oz + (rng(k + 5000) - 0.5) * S;
@@ -72,19 +113,19 @@
         if (W.terrainSlope(x, z) > 0.75) continue;
         (h > 700 || rng(k + 3) < 0.3 ? con : leaf).push([x, h, z, 8 + rng(k + 7) * 14, rng(k + 2)]);
       }
-      const mk = (list, geo, tint) => {
+      const TA = W.treeAssets();
+      const mk = (list, geo) => {
         if (!list.length) return;
-        const im = new T.InstancedMesh(geo, this.treeMat, list.length), tr = new T.InstancedMesh(this.geo.trunk, this.trunkMat, list.length);
+        const im = new T.InstancedMesh(geo, TA.mat, list.length);
         list.forEach((t, i) => {
-          const ht = t[3], cone = geo === this.geo.con, w = cone ? ht * 0.3 : ht * 0.42;
-          dummy.position.set(t[0], t[1] + ht * 0.25, t[2]); dummy.scale.set(w, ht * (cone ? 0.85 : 0.75), w); dummy.rotation.set(0, t[4] * 6, 0); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-          const v = 0.75 + t[4] * 0.5; col.setRGB(tint[0] * v, tint[1] * v, tint[2] * (0.8 + t[4] * 0.3)); im.setColorAt(i, col);
-          dummy.position.set(t[0], t[1] - 0.5, t[2]); dummy.scale.set(ht * 0.5, ht * 0.35, ht * 0.5); dummy.updateMatrix(); tr.setMatrixAt(i, dummy.matrix);
+          const ht = t[3] * (geo === TA.con ? 1.1 : 0.9), w = ht * (geo === TA.con ? 0.55 : 0.75);
+          dummy.position.set(t[0], t[1] - 0.4, t[2]); dummy.scale.set(w, ht, w); dummy.rotation.set(0, t[4] * 6, 0); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+          const v = 0.8 + t[4] * 0.4; col.setRGB(v, v * (0.95 + t[4] * 0.1), v * 0.9); im.setColorAt(i, col);
         });
-        im.castShadow = true; grp.add(im, tr);
+        grp.add(im);
       };
-      mk(con, this.geo.con, [0.05, 0.11, 0.05]);
-      mk(leaf, this.geo.leaf, [0.09, 0.15, 0.04]);
+      mk(con, TA.con);
+      mk(leaf, TA.leaf);
       grp.children.forEach(m => { m.frustumCulled = false; m.receiveShadow = true; });
       this.scene.add(grp);
       return grp;
@@ -412,9 +453,9 @@ void main() {
     }
     groundHeight(x, z) { return Math.max(0, W.terrainHeight(x, z)); }
     // prepare: once at start, builds everything near the start point and the first environment map
-    prepare(camPos) { this.terrain.update(camPos); this.decor.update(camPos.x, camPos.z, true); if (this.towns) this.towns.update(camPos, true); this.atm.update(0, camPos, this.scene, true); }
+    prepare(camPos) { this.terrain.update(camPos); this.terrain.updateShadows(this.renderer, true); this.decor.update(camPos.x, camPos.z, true); if (this.towns) this.towns.update(camPos, true); this.atm.update(0, camPos, this.scene, true); }
     update(dt, camPos, plane) {
-      this.terrain.update(camPos);
+      this.terrain.update(camPos); this.terrain.updateShadows(this.renderer);
       this.decor.update(camPos.x, camPos.z);
       if (this.towns) this.towns.update(camPos);
       this.sky.position.copy(camPos);
