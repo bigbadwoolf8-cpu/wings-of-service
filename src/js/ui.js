@@ -7,11 +7,12 @@
   const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtDate = t => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const bar = (label, v, cls) => '<div class="bar"><span>' + label + '</span><div class="track"><div class="fill ' + (cls || '') + '" style="width:' + Math.max(0, Math.min(100, v)) + '%"></div></div><b>' + Math.round(v) + '</b></div>';
+  // flags of the fictional nations
   const FLAGS = {
-    US: '<svg viewBox="0 0 38 20"><rect width="38" height="20" fill="#b22234"/>' + [1, 3, 5, 7, 9, 11].map(i => '<rect y="' + (i * 20 / 13) + '" width="38" height="' + (20 / 13) + '" fill="#fff"/>').join('') + '<rect width="15.2" height="10.77" fill="#3c3b6e"/></svg>',
-    IN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><rect width="30" height="6.67" fill="#ff9933"/><rect y="13.33" width="30" height="6.67" fill="#138808"/><circle cx="15" cy="10" r="2.6" fill="none" stroke="#000080" stroke-width="0.6"/></svg>',
-    UK: '<svg viewBox="0 0 60 30"><rect width="60" height="30" fill="#012169"/><path d="M0,0 60,30 M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30 M60,0 0,30" stroke="#c8102e" stroke-width="2"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/></svg>',
-    RU: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#d52b1e"/><rect width="30" height="13.33" fill="#0039a6"/><rect width="30" height="6.67" fill="#fff"/></svg>'
+    US: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#1d3557"/><rect y="8" width="30" height="4" fill="#e9b44c"/><polygon points="7,4 8.2,8.2 12,8.2 9,10.6 10.2,14.6 7,12.2 3.8,14.6 5,10.6 2,8.2 5.8,8.2" fill="#f1faee"/></svg>',
+    IN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#0f766e"/><polygon points="0,20 15,6 30,20" fill="#e9c46a"/><polygon points="9,20 15,14 21,20" fill="#8d2b2b"/></svg>',
+    UK: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#2d4a3e"/><rect x="12" width="6" height="20" fill="#d9d9d9"/><polygon points="15,5 20,10 15,15 10,10" fill="#a4161a"/></svg>',
+    RU: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#f3f4f6"/><rect width="10" height="20" fill="#374151"/><polygon points="10,0 30,10 10,20" fill="#e76f51"/></svg>'
   };
   const flag = n => '<span class="flag">' + FLAGS[n.id] + '</span>';
   const statusBadge = a => a.status === 'retired' ? '<span class="tag ret">retired type</span>' : a.status === 'retiring' ? '<span class="tag">retiring</span>' : a.status === 'arriving' ? '<span class="tag new">entering service</span>' : '';
@@ -149,7 +150,8 @@
             <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 3.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 3.2 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted small">A work of fiction: its nations and services are invented and not affiliated with or endorsed by any real country or armed force.</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
       this.on('#new', () => this.slots(true));
@@ -195,13 +197,13 @@
           <div class="form">
             <label>Your name (as it will appear in game)<input id="nm" maxlength="24" value="${esc(sel.name)}" placeholder="e.g. Salil Bhat"></label>
           </div>
-          <h3>Choose your country</h3>
+          <h3>Choose your nation</h3>
           <div class="grid4">${Object.values(W.NATIONS).map(x => '<div class="card pick ' + (sel.nation === x.id ? 'sel' : '') + '" data-nation="' + x.id + '">' + flag(x) + '<h3>' + esc(x.name) + '</h3><p class="muted small">' + esc(x.branches.navy.name) + '<br>' + esc(x.branches.airforce.name) + '</p></div>').join('')}</div>
           <h3>Choose your service</h3>
           <div class="grid2">${br('navy')}${br('airforce')}</div>
           <div class="form row">
-            <label class="chk"><input type="checkbox" id="jetonly" ${sel.jetOnly ? 'checked' : ''}> Jet-only training: fly every stage in the advanced jet trainer (real pipelines start in a turboprop)</label>
-            ${sel.nation === 'US' && sel.branch === 'airforce' ? '<label class="chk"><input type="checkbox" id="t7" ' + (sel.t7 ? 'checked' : '') + '> Advanced stage in the T-7A Red Hawk (replacing the T-38C; first students from 2027)</label>' : ''}
+            <label class="chk"><input type="checkbox" id="jetonly" ${sel.jetOnly ? 'checked' : ''}> Jet-only training: fly every stage in the advanced jet trainer</label>
+            ${sel.nation === 'US' && sel.branch === 'airforce' ? '<label class="chk"><input type="checkbox" id="t7" ' + (sel.t7 ? 'checked' : '') + '> Advanced stage in the T-7A Red Hawk (replacing the T-38C)</label>' : ''}
             <label>Difficulty <select id="diff"><option value="standard" ${sel.diff === 'standard' ? 'selected' : ''}>Standard (pass mark 60)</option><option value="realistic" ${sel.diff === 'realistic' ? 'selected' : ''}>Realistic (pass mark 66)</option></select></label>
           </div>
           <div class="note">Training is graded on every sortie. Four downs, three failures of the same sortie or three crashes send you to a Progress Review Board, and you will be moved to ground duties. Good work on the ground can earn a second chance.</div>
@@ -505,8 +507,9 @@
         <div class="brief"><h2>Credits</h2>
         <div class="card"><h3>3D aircraft models</h3><p class="small muted">Models downloaded from Sketchfab and used under their authors' licences. Liveries are the authors' own. Aircraft without a model here use the game's built-in shapes.</p>
         <table class="credits"><tr><th>Model</th><th>Author</th><th>Licence</th><th>Source</th></tr>${rows}</table></div>
-        <div class="card"><h3>Terrain</h3><p class="small">Real terrain of western Maharashtra from the Copernicus GLO-30 Digital Elevation Model (via OpenTopography): © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>
+        <div class="card"><h3>Terrain</h3><p class="small">Real terrain from the Copernicus GLO-30 Digital Elevation Model (via OpenTopography): © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>
         <div class="card"><h3>Sounds</h3><p class="small">Engine recordings from freesound.org: "F16 fighter and Hercules C-130H" by klankbeeld (#703104), "Airplane turboprop outside perspective 2" by saladsounds (#828952), "Bombardier Dash 8-300 landing" by pack489 (#399372), each under the licence shown on its freesound page.</p></div>
+        <div class="card"><h3>Disclaimer</h3><p class="small">${esc(W.DISCLAIMER)}</p></div>
         <div class="card"><h3>Software</h3><p class="small">Three.js (MIT) · Electron (MIT) · glTF-Transform (MIT) · meshoptimizer (MIT)</p></div>
         <div class="row"><button class="btn primary" id="back">Back</button></div></div>`);
       this.on('#back', () => this.title());

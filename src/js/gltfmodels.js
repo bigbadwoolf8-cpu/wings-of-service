@@ -39,7 +39,7 @@
     F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] },
     TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
-    KC135: { nose: '-z', len: 41.5, ids: ['KC135', 'RC135'] },
+    // KC135: its lettering is modelled into the airframe and cannot be removed; uses the built-in shape
     MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
     A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] },
   };
@@ -241,7 +241,9 @@
         const named = meta.gear.filter(o => /gear|wheel|tire|tyre|strut|landing/i.test(o.name || ''));
         if (named.length < 3) { const sg = splitGear(root, bb, cfg.gearCut || (cfg.prop ? 0.55 : 0.75)); if (sg.length) meta.gear = meta.gear.concat(sg); }
         meta.plumes.forEach(o => { o.visible = false; });
-        if (!/^(F22|F35|SU57|SR71)$/.test(k) && W.gltfHardpoints) meta.slots = W.gltfHardpoints(root, bb, meta.tips);
+        const hp = W.gltfHardpoints ? W.gltfHardpoints(root, bb, meta.tips) : null;
+        if (!/^(F22|F35|SU57|SR71)$/.test(k)) meta.slots = hp;
+        meta.decal = hp && hp.find(q => q.frac <= 0.75) || (hp && hp[0]);
         TPL[k] = { root, meta, cfg };
         const ex = (g.asset && g.asset.extras) || {};
         W.MODEL_CREDITS.push({ key: k, title: ex.title || k, author: ex.author || '', license: ex.license || '', source: ex.source || '' });
@@ -252,11 +254,26 @@
   W.gltfKey = id => BY_ID[id];
 
   // Clone a model and attach the game's parts (plumes, lights, gear switch, trails, eye point)
-  W.buildGltfAircraft = function (ac) {
+  // paint tint per fictional nation (the models were repainted neutral grey)
+  const TINT = { aur: [0.86, 0.9, 1.0], tam: [1.0, 0.95, 0.84], wes: [0.86, 0.95, 0.88], dro: [0.92, 0.95, 1.04] };
+  const tintCache = {};
+  W.buildGltfAircraft = function (ac, ins) {
     const t = TPL[BY_ID[ac.id]]; if (!t) return null;
     const grp = new T.Group();
     const m = t.root.clone(true); grp.add(m);
     const meta = t.meta;
+    const tint = TINT[ins];
+    if (tint) m.traverse(o => {
+      if (!o.isMesh || !o.material || o.material.transparent || /glass|canop/i.test(o.material.name || '')) return;
+      const key = o.material.uuid + ins;
+      if (!tintCache[key]) { const c = o.material.clone(); c.color.multiply(new T.Color(tint[0], tint[1], tint[2])); tintCache[key] = c; }
+      o.material = tintCache[key];
+    });
+    // the nation's insignia on the upper wings and the fuselage sides
+    if (ins && W.insigniaMaterial && meta.decal) {
+      const d = meta.decal, sz = Math.min(2.2, Math.max(0.6, d.chord * 0.45)), im = W.insigniaMaterial(ins);
+      [1, -1].forEach(sx => { const p = new T.Mesh(new T.PlaneGeometry(sz, sz), im); p.rotation.x = -Math.PI / 2; p.position.set(sx * d.x, d.y + 0.1 + d.chord * 0.035 + 0.03, d.z); p.renderOrder = 3; grp.add(p); });
+    }
     // map the template's special meshes to the clone (same traversal order)
     const srcList = [], dstList = [];
     t.root.traverse(o => srcList.push(o)); m.traverse(o => dstList.push(o));

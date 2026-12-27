@@ -12,12 +12,9 @@
     UK: { f: ['Oliver', 'Amelia', 'Harry', 'Isla', 'George', 'Freya', 'Jack', 'Poppy', 'Thomas', 'Grace', 'William', 'Ella', 'Callum', 'Rosie', 'Rhys', 'Imogen'], l: ['Smith', 'Taylor', 'Davies', 'Evans', 'Wright', 'Hughes', 'Clarke', 'Murray', 'Campbell', 'Walsh', 'Turner', 'Fraser', 'Lloyd', 'Hart', 'Shaw', 'Patel'] },
     RU: { f: ['Alexei', 'Dmitri', 'Ivan', 'Anna', 'Sergei', 'Yelena', 'Nikolai', 'Olga', 'Pavel', 'Maria', 'Andrei', 'Irina', 'Mikhail', 'Daria', 'Artyom', 'Svetlana'], l: ['Ivanov', 'Smirnov', 'Kuznetsov', 'Popov', 'Sokolov', 'Lebedev', 'Kozlov', 'Novikov', 'Morozov', 'Volkov', 'Pavlov', 'Orlov', 'Belov', 'Zaitsev', 'Fedorov', 'Kiselev'] },
   };
-  const MEDALS = {
-    US: { navy: ['Air Medal', 'Navy and Marine Corps Commendation Medal', 'Distinguished Flying Cross'], airforce: ['Air Medal', 'Aerial Achievement Medal', 'Distinguished Flying Cross'] },
-    IN: { navy: ['CNS Commendation', 'Nao Sena Medal', 'Vishisht Seva Medal'], airforce: ['CAS Commendation', 'Vayu Sena Medal', 'Vishisht Seva Medal'] },
-    UK: { navy: ['Commander-in-Chief Fleet Commendation', 'Queen\'s Commendation for Valuable Service in the Air', 'Distinguished Flying Cross'], airforce: ['Air Officer Commanding Commendation', 'King\'s Commendation for Valuable Service in the Air', 'Distinguished Flying Cross'] },
-    RU: { navy: ['Medal "For Military Valour" (2nd class)', 'Medal "For Military Valour" (1st class)', 'Order of Courage'], airforce: ['Medal "For Military Valour" (2nd class)', 'Medal "For Military Valour" (1st class)', 'Order of Courage'] },
-  };
+  // fictional decorations
+  const MED = { navy: ['Fleet Commendation', 'Sea Service Air Medal', 'Cross of Flight'], airforce: ['Command Commendation', 'Air Service Medal', 'Cross of Flight'] };
+  const MEDALS = { US: MED, IN: MED, UK: MED, RU: MED };
   const PROMO_AT = [0, 3, 8, 15, 24, 36];
 
   W.Career = {

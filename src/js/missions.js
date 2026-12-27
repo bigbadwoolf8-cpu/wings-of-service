@@ -208,10 +208,73 @@
   const SYL = [];
   W.SYLLABUS = SYL;
   const ex = d => { SYL.push(d); return d; };
+  const hdgErr = (a, b) => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d; };
+
+  // ---- first lesson: the controls, in the air, one at a time
+  ex({
+    id: 'BASIC', phase: 'primary', name: 'Lesson 1: Controls and handling',
+    brief: 'Before your first take-off, your instructor hands you the controls in level flight at 5,000 ft. You will use the throttle, raise and lower the nose, roll left and right, and fly banked turns. Each step is explained on the screen; take your time.',
+    tips: ['Throttle: Shift more power, Ctrl less power, or the number keys (7 = 70%). Gamepad: right trigger up, left trigger down.', 'Pitch: S or Down arrow raises the nose, W or Up arrow lowers it. Gamepad: left stick back and forward.', 'Roll: A / D or Left / Right arrows. Gamepad: left stick left and right. In a turn, pull back a little to hold your height.'],
+    start: 'air', startOpts: { x: 0, z: -9000, alt: 1524, hdg: 0, throttle: 0.6 }, fuelScale: 0.2,
+    setup(ctx) {
+      ctx.title = 'Lesson 1'; ctx.lowFloor = 0;
+      const S = ctx.state;
+      ctx.o1 = ctx.obj('Throttle: more power, less power, set 70%', 20);
+      ctx.o2 = ctx.obj('Pitch: nose up 10°, back to level', 20);
+      ctx.o3 = ctx.obj('Roll: 30° right, level, 30° left, level', 25);
+      ctx.o4 = ctx.obj('Banked turns: 90° right, then 90° left, holding height', 35);
+      S.step = 0; S.t = 0; S.hold = 0; S.alt0 = ctx.plane.pos.y;
+      S.steps = [
+        { say: 'We are level at five thousand feet. First, the throttle. Add power to ninety percent.', hint: 'THROTTLE UP to 90%: hold Shift (gamepad: right trigger)', ok: P => P.throttle >= 0.88, hold: 1.5 },
+        { say: 'Good. Hear the engine and watch the speed climb on the left of the display. Now take power off to fifty percent.', hint: 'THROTTLE DOWN to 50%: hold Ctrl (gamepad: left trigger)', ok: P => P.throttle <= 0.52, hold: 1.5 },
+        { say: 'Speed falls away. Set cruise power, seventy percent. You can press seven for seventy percent.', hint: 'SET 70%: press 7, or Shift / Ctrl until the throttle bar reads 70%', ok: P => P.throttle >= 0.65 && P.throttle <= 0.76, hold: 2, obj: 'o1' },
+        { say: 'Now pitch. Raise the nose ten degrees. The ladder lines on the display show your pitch.', hint: 'NOSE UP 10°: S or Down arrow (gamepad: left stick back)', ok: P => P.pitchDeg() >= 8, hold: 1.5 },
+        { say: 'We are climbing. Lower the nose back to level, the horizon line through the centre.', hint: 'LEVEL: W or Up arrow until pitch is near 0°', ok: P => Math.abs(P.pitchDeg()) < 3 && Math.abs(P.vel.y) < 8, hold: 3, obj: 'o2' },
+        { say: 'Next, roll. Roll right to thirty degrees of bank. The horizon tilts the other way.', hint: 'ROLL RIGHT to 30°: D or Right arrow (gamepad: left stick right)', ok: P => P.rollDeg() > 24 && P.rollDeg() < 42, hold: 2 },
+        { say: 'Now roll the wings level again.', hint: 'WINGS LEVEL: A or Left arrow until bank is 0°', ok: P => Math.abs(P.rollDeg()) < 5, hold: 2 },
+        { say: 'Roll left, thirty degrees.', hint: 'ROLL LEFT to 30°: A or Left arrow (gamepad: left stick left)', ok: P => P.rollDeg() < -24 && P.rollDeg() > -42, hold: 2 },
+        { say: 'And level the wings.', hint: 'WINGS LEVEL', ok: P => Math.abs(P.rollDeg()) < 5, hold: 2, obj: 'o3' },
+        { say: 'Banking is how an aircraft turns. Roll into thirty degrees right and pull back gently to hold your height. Turn right until you face east, zero-nine-zero.', hint: 'TURN RIGHT to heading 090: bank 30° right, pull gently to hold height', turnTo: 90, ok: P => hdgErr(P.heading(), 90) < 8 && Math.abs(P.rollDeg()) < 12, hold: 1.5 },
+        { say: 'Nicely done. Now turn left back to north, three-six-zero, same technique. Roll out a little before the heading.', hint: 'TURN LEFT to heading 360: bank 30° left, hold height', turnTo: 0, ok: P => hdgErr(P.heading(), 0) < 8 && Math.abs(P.rollDeg()) < 12, hold: 1.5, obj: 'o4' },
+      ];
+      ctx.hint = S.steps[0].hint;
+      ctx.say('Welcome to your first lesson. No take-off today: we start in the air so you can feel each control on its own.');
+    },
+    update(ctx, dt) {
+      const S = ctx.state, P = ctx.plane;
+      S.t += dt;
+      if (S.t < 5) return;
+      const st = S.steps[S.step];
+      if (!st) return;
+      if (!st.said) { st.said = true; ctx.say(st.say); ctx.hint = st.hint; ctx.f.hud.message(st.hint, W.HUDCOL.CYAN, 8); S.hold = 0; S.stepT = 0; }
+      S.stepT += dt;
+      // height kept during the turns is graded; a reminder if it wanders
+      if (st.turnTo !== undefined) {
+        const dev = Math.abs(P.pos.y - S.alt0);
+        S.dt = (S.dt || 0) + dt; if (S.dt > 1) { S.dt = 0; ctx.prec(100 - Math.max(0, dev - 60) * 0.4, 0.4); const b = Math.abs(P.rollDeg()); if (b > 2) ctx.prec(b < 45 ? 100 : 100 - (b - 45) * 3, 0.3); }
+        if (dev > 150 && !S.warned) { S.warned = true; ctx.say(P.pos.y < S.alt0 ? 'You are sinking. Pull back a little more in the turn.' : 'You are climbing. Ease the back pressure.'); }
+        if (dev < 80) S.warned = false;
+      }
+      if (st.ok(P)) S.hold += dt; else S.hold = Math.max(0, S.hold - dt * 2);
+      if (S.stepT > 45 && !st.helped) { st.helped = true; ctx.say('Take your time. ' + st.hint.replace(/^[A-Z 0-9°]+:\s*/, '') + '.'); }
+      if (S.hold >= st.hold) {
+        W.audio.blip(990, 0.1, 0.1);
+        if (st.obj) ctx.done(ctx[st.obj]);
+        ctx.prec(Math.max(40, 100 - Math.max(0, S.stepT - 15) * 1.2), 1);
+        S.step++;
+        if (S.step >= S.steps.length) { ctx.say('That is the lesson. Next time: start-up, take-off and your first circuit of the local area.'); ctx.complete('Lesson 1 complete'); }
+      }
+      // too low: the instructor takes back control
+      const agl = P.pos.y - ctx.f.world.groundHeight(P.pos.x, P.pos.z);
+      if (agl < 350 && !S.low) { S.low = true; ctx.say('Too low! Wings level and raise the nose. Climb back to five thousand feet.'); }
+      if (agl > 700) S.low = false;
+      if (ctx.time > 1200) ctx.fail('Lesson ran out of time');
+    }
+  });
 
   ex({
-    id: 'FAM1', phase: 'primary', name: 'FAM-1: First flight',
-    brief: 'Your first sortie. Take off from runway 36, climb to 3,000 ft, fly the three waypoints of the local area circuit, then return and land.',
+    id: 'FAM1', phase: 'primary', name: 'FAM-1: First take-off',
+    brief: 'Your first take-off. Take off from runway 36, climb to 3,000 ft, fly the three waypoints of the local area circuit, then return and land.',
     tips: ['Throttle up with Shift (or 0 for full). Rotate gently with S / Down arrow at about 1.1x the stall speed.', 'Raise the gear (G) once climbing, and hold 3,000 ft between waypoints.', 'On final, gear down, flaps (F) full, and aim for the touchdown markers. Brake with B after landing.'],
     start: 'runway',
     setup(ctx) {
@@ -848,8 +911,8 @@
   W.syllabusFor = function (branch) {
     const hasInter = branch.phases.some(p => p.key === 'intermediate');
     const order = branch.id === 'navy'
-      ? ['FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'FCLP', 'FINAL', 'CQ']
-      : ['FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'NIGHTAPP', 'AEROS', 'FINAL'];
+      ? ['BASIC', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'FCLP', 'FINAL', 'CQ']
+      : ['BASIC', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'NIGHTAPP', 'AEROS', 'FINAL'];
     return order.map(id => {
       const d = SYL.find(s => s.id === id);
       let phase = d.phase;

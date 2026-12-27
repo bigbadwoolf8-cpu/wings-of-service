@@ -26,8 +26,8 @@
     if (hdr.order.indexOf('contAO') >= 0) { TD.cont.ao = take(C.n * C.n); TD.region.ao = take(R.n * R.n); }
     if (hdr.flats) {
       FLATS = hdr.flats.map(f => ({ x: f.x, z: f.z, hx: f.hx, hz: f.hz, blend: f.blend, elev: f.elev, name: f.name }));
-      const names = ['Kestrel Field', 'Harrow Field', 'Brennan Field', 'Corran Field'];
-      W.AIRFIELDS = FLATS.slice(2).map((f, i) => ({ name: f.name ? f.name.replace(/_/g, ' ') : (names[i] || 'Field ' + (i + 1)), x: f.x, z: f.z, elev: f.elev, len: 3000, width: 45, south: f.z + 1500, north: f.z - 1500 }));
+      const names = ['Plateau Field', 'Riverbend Field', 'Northgate Field', 'Corran Field'];
+      W.AIRFIELDS = FLATS.slice(2).map((f, i) => ({ name: names[i] || 'Field ' + (i + 1), x: f.x, z: f.z, elev: f.elev, len: 3000, width: 45, south: f.z + 1500, north: f.z - 1500 }));
       // home runway and weapons range follow the baked flats (real terrain moves them)
       W.RUNWAY.elev = FLATS[0].elev; W.FIELD_ELEV = FLATS[0].elev;
       W.RANGE = { x: FLATS[1].x, z: FLATS[1].z, elev: FLATS[1].elev };

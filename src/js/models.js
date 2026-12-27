@@ -174,7 +174,13 @@
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const rr = i % 2 ? R * 0.4 : R; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
       x.closePath(); x.fill();
     };
-    if (kind === 'us') { x.fillStyle = '#4c5862'; x.fillRect(4, 50, 120, 28); ring(34, '#4c5862'); star(64, 64, 30, '#b9c0c6'); }
+    const poly = (pts, col) => { x.fillStyle = col; x.beginPath(); pts.forEach(p => x.lineTo(p[0], p[1])); x.closePath(); x.fill(); };
+    // fictional nations
+    if (kind === 'aur') { ring(60, '#f1faee'); ring(52, '#1d3557'); star(64, 64, 44, '#e9b44c'); }
+    else if (kind === 'tam') { poly([[64, 6], [122, 112], [6, 112]], '#f4f1de'); poly([[64, 20], [108, 104], [20, 104]], '#0f766e'); poly([[64, 52], [88, 98], [40, 98]], '#e9c46a'); }
+    else if (kind === 'wes') { poly([[64, 4], [124, 64], [64, 124], [4, 64]], '#d9d9d9'); poly([[64, 14], [114, 64], [64, 114], [14, 64]], '#2d4a3e'); poly([[64, 40], [88, 64], [64, 88], [40, 64]], '#a4161a'); }
+    else if (kind === 'dro') { x.fillStyle = '#f3f4f6'; x.fillRect(8, 30, 112, 68); x.fillStyle = '#374151'; x.fillRect(14, 36, 100, 56); poly([[30, 40], [104, 64], [30, 88]], '#e76f51'); }
+    else if (kind === 'us') { x.fillStyle = '#4c5862'; x.fillRect(4, 50, 120, 28); ring(34, '#4c5862'); star(64, 64, 30, '#b9c0c6'); }
     else if (kind === 'in') { ring(60, '#ff9933'); ring(40, '#ffffff'); ring(20, '#138808'); }
     else if (kind === 'uk') { ring(60, '#012169'); ring(40, '#ffffff'); ring(20, '#c8102e'); }
     else if (kind === 'ru') { star(64, 68, 62, '#0039a6'); star(64, 68, 54, '#ffffff'); star(64, 68, 44, '#d52b1e'); }
@@ -183,6 +189,7 @@
     insCache[kind] = new T.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: T.DoubleSide, roughness: 0.6 });
     return insCache[kind];
   }
+  W.insigniaMaterial = insignia;
   // Explicit insignia: only used for aircraft without an airfoil main wing (the flying wing)
   function addInsignia(grp, kind, x, y, z, size) {
     if (!kind || B.mainWing) return;
@@ -324,7 +331,7 @@
 
   // Build an aircraft model for an AC entry. Origin = centre of gravity on fuselage axis. Forward = -Z.
   W.buildAircraft = function (ac, nationInsignia) {
-    if (W.buildGltfAircraft && W.useGltf !== false) { const gm = W.buildGltfAircraft(ac); if (gm) return gm; }
+    if (W.buildGltfAircraft && W.useGltf !== false) { const gm = W.buildGltfAircraft(ac, nationInsignia); if (gm) return gm; }
     B = {}; curCamo = CAMO[ac.id] || null;
     const c = ac.color, grp = new T.Group();
     const ins = nationInsignia;
