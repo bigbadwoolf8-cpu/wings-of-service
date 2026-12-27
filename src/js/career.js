@@ -46,7 +46,17 @@
       return ranks[clamp(idx, 0, ranks.length - 1)];
     },
     displayName(s) { return this.rankTitle(s) + ' ' + s.name + (s.callsign ? ' "' + s.callsign + '"' : ''); },
-    nextExercise(s) { return s.syllabus.find(e => !e.passed) || null; },
+    nextExercise(s) {
+      // careers started before the handling lessons existed get them, if FAM-1 is not yet flown
+      if (s.status === 'training' && s.syllabus && !s.syllabus.some(e => e.id === 'LTO')) {
+        const fam = s.syllabus.find(e => e.id === 'FAM1');
+        if (fam && !fam.passed) {
+          const add = ['BASIC', 'LCLIMB', 'LTO', 'LLAND'].filter(id => !s.syllabus.some(e => e.id === id)).map(id => ({ id, phase: 'primary', best: null, attempts: 0, fails: 0, passed: false, history: [] }));
+          s.syllabus.splice(s.syllabus.indexOf(fam), 0, ...add);
+        }
+      }
+      return s.syllabus.find(e => !e.passed) || null;
+    },
     trait(s, k) { const t = s.tr[k]; return t.n ? t.s / t.n : 0; },
     traits(s) { return { precision: Math.round(this.trait(s, 'prec')), smoothness: Math.round(this.trait(s, 'smooth')), aggression: Math.round(this.trait(s, 'aggr')), safety: Math.round(this.trait(s, 'safety')) }; },
     trainingScore(s) {

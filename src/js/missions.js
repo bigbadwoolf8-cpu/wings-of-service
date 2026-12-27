@@ -262,7 +262,7 @@
         if (st.obj) ctx.done(ctx[st.obj]);
         ctx.prec(Math.max(40, 100 - Math.max(0, S.stepT - 15) * 1.2), 1);
         S.step++;
-        if (S.step >= S.steps.length) { ctx.say('That is the lesson. Next time: start-up, take-off and your first circuit of the local area.'); ctx.complete('Lesson 1 complete'); }
+        if (S.step >= S.steps.length) { ctx.say('That is the lesson. Next time: climbing, descending and slowing down.'); ctx.complete('Lesson 1 complete'); }
       }
       // too low: the instructor takes back control
       const agl = P.pos.y - ctx.f.world.groundHeight(P.pos.x, P.pos.z);
@@ -272,9 +272,153 @@
     }
   });
 
+  // ---- shared step runner for the handling lessons: each step has an instructor call, an on-screen
+  // prompt, a condition that must hold for a moment, and optionally an objective it completes
+  function runSteps(ctx, dt, endSay, endWhy) {
+    const S = ctx.state, P = ctx.plane;
+    S.t = (S.t || 0) + dt;
+    if (S.t < 4) return null;
+    const st = S.steps[S.step];
+    if (!st) return null;
+    if (!st.said) { st.said = true; if (st.start) st.start(P, S, ctx); ctx.say(typeof st.say === 'function' ? st.say(P, S) : st.say); ctx.hint = st.hint; ctx.f.hud.message(st.hint, W.HUDCOL.CYAN, 8); S.hold = 0; S.stepT = 0; }
+    S.stepT += dt;
+    if (st.ok(P, S, ctx)) S.hold += dt; else S.hold = Math.max(0, S.hold - dt * 2);
+    if (S.stepT > 50 && !st.helped) { st.helped = true; ctx.say('Take your time. ' + st.hint.replace(/^[A-Z 0-9°,%]+:\s*/, '') + '.'); }
+    if (S.hold >= (st.hold || 1.5)) {
+      W.audio.blip(990, 0.1, 0.1);
+      if (st.obj) ctx.done(ctx[st.obj]);
+      ctx.prec(Math.max(40, 100 - Math.max(0, S.stepT - 20) * 1.0), 1);
+      S.step++;
+      if (S.step >= S.steps.length) { ctx.say(endSay); ctx.complete(endWhy); }
+    }
+    return st;
+  }
+  const kt = v => Math.round(v * 1.944);
+  const aglOf = (ctx, P) => P.pos.y - ctx.f.world.groundHeight(P.pos.x, P.pos.z);
+
+  ex({
+    id: 'LCLIMB', phase: 'primary', name: 'Lesson 2: Climbs, descents and speed',
+    brief: 'Still in the air. You will climb and descend 1,000 ft and level off each time, then slow down to approach speed with flaps and gear, and speed up again. These are the pieces of every take-off and landing.',
+    tips: ['Climb: full power first, then raise the nose about 10°. Level off: lower the nose to the horizon, then set 70% power.', 'Descend: power back to about 40% and lower the nose a few degrees. Watch the vertical speed under the altitude box.', 'F lowers the flaps a stage at a time, G the landing gear. Both slow you down and let you fly slower without stalling.'],
+    start: 'air', startOpts: { x: 0, z: -9000, alt: 1000, hdg: 0, throttle: 0.7 }, fuelScale: 0.2,
+    setup(ctx) {
+      ctx.title = 'Lesson 2'; ctx.lowFloor = 0;
+      const S = ctx.state, ac = ctx.plane.ac;
+      ctx.o1 = ctx.obj('Climb 1,000 ft and level off', 30);
+      ctx.o2 = ctx.obj('Descend 1,000 ft and level off', 30);
+      ctx.o3 = ctx.obj('Slow to approach speed with flaps and gear, then speed up', 40);
+      const appr = ac.vs * 1.45;
+      S.step = 0;
+      S.steps = [
+        { say: 'Today: climbing and descending. To climb, power first. Full power, then raise the nose about ten degrees. Climb one thousand feet.', hint: 'CLIMB 1,000 FT: full power (Shift / 0), then nose up about 10°', start: (P, S) => { S.base = P.pos.y; }, ok: (P, S) => P.pos.y > S.base + 300, hold: 0.5 },
+        { say: 'Coming up on the height. Lower the nose to the horizon, then set seventy percent power.', hint: 'LEVEL OFF: nose to the horizon, then 70% power (7)', ok: P => Math.abs(P.vel.y) < 2 && P.throttle > 0.6 && P.throttle < 0.8, hold: 3, obj: 'o1' },
+        { say: 'Now down again. Power back to forty percent, lower the nose a few degrees, and descend one thousand feet.', hint: 'DESCEND 1,000 FT: power to 40% (4), nose a little below the horizon', start: (P, S) => { S.base = P.pos.y; }, ok: (P, S) => P.pos.y < S.base - 300, hold: 0.5 },
+        { say: 'Level off: raise the nose to the horizon and set seventy percent.', hint: 'LEVEL OFF: nose to the horizon, then 70% power', ok: P => Math.abs(P.vel.y) < 2 && P.throttle > 0.6 && P.throttle < 0.8, hold: 3, obj: 'o2' },
+        { say: 'To land we need to fly slowly. Take the power back to forty percent, lower the flaps with F, and hold your height as the speed falls to ' + kt(appr) + ' knots.', hint: 'SLOW DOWN to ' + kt(appr) + ' KT: power 40%, flaps down (F), keep the height', start: (P, S) => { S.base = P.pos.y; }, ok: (P, S) => P.V < appr + 3 && P.flaps > 0 && Math.abs(P.pos.y - S.base) < 120, hold: 3 },
+        { say: 'Feel how the nose sits higher at low speed. Now lower the landing gear with G.', hint: 'GEAR DOWN: press G', ok: P => P.gear, hold: 2 },
+        { say: 'That is the landing set-up. Now clean up and speed up: gear up, flaps up, eighty percent power.', hint: 'SPEED UP: gear up (G), flaps up (F until 0), power 80% (8)', ok: P => !P.gear && P.flaps === 0 && P.V > ac.vs * 2, hold: 2, obj: 'o3' },
+      ];
+      ctx.hint = 'Wait for your instructor';
+      ctx.say('Lesson two. You know the controls; now we use them together.');
+    },
+    update(ctx, dt) {
+      runSteps(ctx, dt, 'Good work. Next lesson: the take-off.', 'Lesson 2 complete');
+      const P = ctx.plane;
+      if (P.stalled && !ctx.state.stallSaid) { ctx.state.stallSaid = true; ctx.say('Stall! Lower the nose and add power.'); }
+      if (!P.stalled) ctx.state.stallSaid = false;
+      if (aglOf(ctx, P) < 250 && !ctx.state.low) { ctx.state.low = true; ctx.say('Too low. Climb, full power.'); }
+      if (aglOf(ctx, P) > 450) ctx.state.low = false;
+      if (ctx.time > 1200) ctx.fail('Lesson ran out of time');
+    }
+  });
+
+  ex({
+    id: 'LTO', phase: 'primary', name: 'Lesson 3: Take-off and climb-out',
+    brief: 'Your first take-off, and only the take-off. Full power on the runway, keep straight, lift off at the rotation speed, raise the gear and flaps, and level off at 1,500 ft. No navigation and no landing today.',
+    tips: ['Keep the aircraft on the centreline with the rudder (Q / E; gamepad bumpers or right stick).', 'Rotate means raising the nose gently, about 10°. Pull too hard and you can stall or strike the tail.', 'Gear up only once you are climbing away from the ground.'],
+    start: 'runway',
+    setup(ctx) {
+      ctx.title = 'Lesson 3'; ctx.lowFloor = 0;
+      const S = ctx.state, ac = ctx.plane.ac, e = R().elev;
+      const vr = ac.vs * 1.15;
+      ctx.o1 = ctx.obj('Take off: full power, straight, rotate at ' + kt(vr) + ' kt', 40);
+      ctx.o2 = ctx.obj('Clean up: gear and flaps up', 25);
+      ctx.o3 = ctx.obj('Level off at 1,500 ft with cruise power', 35);
+      S.step = 0; S.tgt = e + ftm(1500);
+      S.steps = [
+        { say: 'You are lined up on runway three-six. Smoothly to full power.', hint: 'FULL POWER: hold Shift or press 0 (gamepad: right trigger)', ok: P => P.throttle > 0.95, hold: 1 },
+        { say: 'We are rolling. Keep the nose on the centreline with small rudder inputs. Rotation speed is ' + kt(vr) + ' knots.', hint: 'KEEP STRAIGHT: rudder Q / E · rotate at ' + kt(vr) + ' KT', ok: P => P.V > vr * 0.97, hold: 0.2 },
+        { say: 'Rotate. Raise the nose gently, about ten degrees.', hint: 'ROTATE: S or Down arrow, gently, to about 10° nose up', ok: (P, S, c) => !P.onGround && aglOf(c, P) > 12, hold: 0.5, obj: 'o1' },
+        { say: 'Positive climb. Gear up.', hint: 'GEAR UP: press G', ok: (P, S, c) => !P.gear && aglOf(c, P) > 30, hold: 1 },
+        { say: 'Flaps up.', hint: 'FLAPS UP: press F until the flaps read 0', ok: P => P.flaps === 0, hold: 1, obj: 'o2' },
+        { say: 'Keep climbing at about ten degrees to one thousand five hundred feet, then level off.', hint: 'CLIMB to 1,500 FT, then nose to the horizon', ok: (P, S) => Math.abs(P.pos.y - S.tgt) < ftm(150) && Math.abs(P.vel.y) < 2.5, hold: 3 },
+        { say: 'Cruise power, seventy percent.', hint: 'POWER 70%: press 7', ok: P => P.throttle > 0.6 && P.throttle < 0.8, hold: 2, obj: 'o3' },
+      ];
+      ctx.hint = 'Wait for your instructor';
+      ctx.say('Lesson three, the take-off. I will talk you through every step.');
+    },
+    update(ctx, dt) {
+      const S = ctx.state, P = ctx.plane;
+      runSteps(ctx, dt, 'You flew your first take-off. Next lesson: the approach and landing.', 'Lesson 3 complete');
+      // straight on the runway is graded during the roll
+      if (P.onGround && P.V > 5) { S.ct = (S.ct || 0) + dt; if (S.ct > 1) { S.ct = 0; ctx.prec(100 - Math.abs(P.pos.x - R().x) * 4, 0.5); } }
+      if (P.stalled && !S.stallSaid) { S.stallSaid = true; ctx.say('Nose down a little, you are too slow!'); }
+      if (!P.stalled) S.stallSaid = false;
+      if (ctx.time > 900) ctx.fail('Lesson ran out of time');
+    }
+  });
+
+  ex({
+    id: 'LLAND', phase: 'primary', name: 'Lesson 4: Approach and landing',
+    brief: 'You start lined up on a long final, gear and flaps down. Follow the hoops down the glidepath, take the power off over the threshold, raise the nose a little to flare, touch down and brake to a stop. If it goes wrong, the instructor resets the approach.',
+    tips: ['The PAPI lights left of the runway: two white and two red means on the glidepath. More white: too high. More red: too low.', 'Control speed with power and the glidepath with the nose. Small corrections.', 'Over the runway edge: power to idle, nose up slightly, let it settle. Then B to brake.'],
+    start: 'air',
+    get startOpts() { const e = R().elev; return { x: 0, z: R().south + 6500, alt: e + 6500 * 0.0524 + 20, hdg: 0, gear: true, flaps: 1, throttle: 0.45 }; },
+    setup(ctx) {
+      ctx.title = 'Lesson 4'; ctx.lowFloor = 0;
+      const S = ctx.state, P = ctx.plane, e = R().elev;
+      ctx.o1 = ctx.obj('Fly the glidepath to the runway', 30);
+      ctx.o2 = ctx.obj('Touch down on the runway', 45);
+      ctx.o3 = ctx.obj('Brake to a stop', 25);
+      const appr = P.ac.vs * 1.4; P.vel.copy(P.fwd).multiplyScalar(appr);
+      S.appr = appr; S.tries = 0;
+      const mk = () => { S.wp = wpSeq(ctx, [new T.Vector3(0, e + 4500 * 0.0524, R().south + 4500), new T.Vector3(0, e + 2500 * 0.0524, R().south + 2500), new T.Vector3(0, e + 900 * 0.0524 + 4, R().south + 900), new T.Vector3(0, e + 6, R().south - 150)], { radius: 260, prefix: 'G' }); };
+      mk(); S.mk = mk;
+      S.step = 0;
+      S.steps = [
+        { say: 'You are on a four-mile final for runway three-six, gear and flaps down. Keep the runway centred and the wings level.', hint: 'LINE UP: keep the runway in the middle, wings level', ok: P => Math.abs(P.pos.x) < 80 && Math.abs(P.rollDeg()) < 8, hold: 2 },
+        { say: 'Follow the hoops down. Power controls the speed, about ' + kt(appr) + ' knots; the nose controls the path.', hint: 'GLIDEPATH: fly through the hoops at about ' + kt(appr) + ' KT', ok: P => P.pos.z < R().south + 700, hold: 0.1, obj: 'o1' },
+        { say: 'Over the threshold. Power to idle, raise the nose a little, and let it settle.', hint: 'FLARE: power to idle (` key or Ctrl), nose up slightly', ok: P => P.onGround && Math.abs(P.pos.x) < 30, hold: 0.3, obj: 'o2' },
+        { say: 'Touchdown. Brakes on, B, keep it straight.', hint: 'BRAKE: hold B until stopped', ok: P => P.onGround && P.V < 3, hold: 1, obj: 'o3' },
+      ];
+      ctx.hint = 'Wait for your instructor';
+      ctx.say('Lesson four, the landing. Gently does it.');
+    },
+    update(ctx, dt) {
+      const S = ctx.state, P = ctx.plane, e = R().elev;
+      if (S.wp && S.wp.i < S.wp.pts.length) wpUpdate(ctx, S.wp, (i, d) => ctx.prec(100 - d / 4, 1));
+      // glidepath deviation graded on the way down
+      if (!P.onGround && P.pos.z > R().south) {
+        S.gt = (S.gt || 0) + dt;
+        if (S.gt > 1) { S.gt = 0; const want = e + (P.pos.z - R().south) * 0.0524 + 4; ctx.prec(100 - Math.abs(P.pos.y - want) * 1.5, 0.5); }
+      }
+      runSteps(ctx, dt, 'You landed it. Next: FAM-1, where you put it all together: take-off, a short flight and a landing.', 'Lesson 4 complete');
+      // missed it: past the runway still flying, or on the ground off the runway
+      const missed = (!P.onGround && P.pos.z < R().north + 300) || (S.step < 2 && P.pos.y < e + 3 && P.pos.z > R().south + 50);
+      if (missed && !ctx.f.ended && S.tries < 4) {
+        S.tries++;
+        ctx.say('Go around. We will set it up again.');
+        const o = this.startOpts; P.pos.set(o.x, o.alt, o.z); P.setAttitude(0, 0, 0); P.vel.set(0, 0, -S.appr); P.onGround = false; P.gear = true; P.flaps = 1; P.throttle = 0.45;
+        S.mk(); S.step = 0; S.steps.forEach(st => { st.said = false; st.helped = false; }); S.t = 3;
+      }
+      if (ctx.time > 1200) ctx.fail('Lesson ran out of time');
+    },
+    onTouchdown(ctx, td) { const g = ctx.gradeLanding(td); ctx.prec(g.v, 3); ctx.note('Landing: ' + g.text); }
+  });
+
   ex({
     id: 'FAM1', phase: 'primary', name: 'FAM-1: First take-off',
-    brief: 'Your first take-off. Take off from runway 36, climb to 3,000 ft, fly the three waypoints of the local area circuit, then return and land.',
+    brief: 'Everything from the four lessons in one sortie. Take off from runway 36, climb to 3,000 ft, fly the three waypoints of the local area circuit, then return and land.',
     tips: ['Throttle up with Shift (or 0 for full). Rotate gently with S / Down arrow at about 1.1x the stall speed.', 'Raise the gear (G) once climbing, and hold 3,000 ft between waypoints.', 'On final, gear down, flaps (F) full, and aim for the touchdown markers. Brake with B after landing.'],
     start: 'runway',
     setup(ctx) {
@@ -911,8 +1055,8 @@
   W.syllabusFor = function (branch) {
     const hasInter = branch.phases.some(p => p.key === 'intermediate');
     const order = branch.id === 'navy'
-      ? ['BASIC', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'FCLP', 'FINAL', 'CQ']
-      : ['BASIC', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'NIGHTAPP', 'AEROS', 'FINAL'];
+      ? ['BASIC', 'LCLIMB', 'LTO', 'LLAND', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'FCLP', 'FINAL', 'CQ']
+      : ['BASIC', 'LCLIMB', 'LTO', 'LLAND', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'PCHK', 'FORM', 'LOWNAV', 'GUNNERY', 'BFM', 'MISSILE', 'AAR', 'NIGHTAPP', 'AEROS', 'FINAL'];
     return order.map(id => {
       const d = SYL.find(s => s.id === id);
       let phase = d.phase;

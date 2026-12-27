@@ -150,7 +150,7 @@
             <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 3.2 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 3.3 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
           <p class="foot muted small">A work of fiction: its nations and services are invented and not affiliated with or endorsed by any real country or armed force.</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));

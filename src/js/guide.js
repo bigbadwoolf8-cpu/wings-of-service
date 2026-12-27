@@ -2,7 +2,7 @@
 // rings, circuit and the approach), shown on the first sorties of a course or always, from the settings.
 (function () {
   const W = window.WOS, T = THREE;
-  W.GUIDE_EARLY = ['FAM1', 'CIRC', 'RINGS', 'NAV', 'LOWNAV', 'FCLP'];
+  W.GUIDE_EARLY = ['LTO', 'LLAND', 'FAM1', 'CIRC', 'RINGS', 'NAV', 'LOWNAV', 'FCLP'];
   const MAX = 48;
 
   class FlightGuide {
@@ -51,11 +51,12 @@
 
     rebuild(P, pts) {
       const start = P.pos.clone().addScaledVector(P.vel.lengthSq() > 100 ? P.vel.clone().normalize() : P.fwd, this.step * 0.8);
-      const all = [start].concat(pts);
+      const all = [start].concat(pts.filter(p => p && isFinite(p.x + p.y + p.z)));
+      for (let i = all.length - 1; i > 0; i--) if (all[i].distanceTo(all[i - 1]) < 1) all.splice(i, 1);
       const hoops = [];
       if (all.length >= 2) {
         const curve = new T.CatmullRomCurve3(all, false, 'centripetal', 0.5);
-        const len = curve.getLength(), n = Math.min(MAX, Math.floor(len / this.step) + 1);
+        const len = curve.getLength(), n = len > 1 && isFinite(len) ? Math.min(MAX, Math.floor(len / this.step) + 1) : 0;
         for (let i = 0; i < n; i++) {
           const u = Math.min(1, (i * this.step) / len);
           const p = curve.getPointAt(u), t = curve.getTangentAt(u).normalize();
@@ -99,10 +100,10 @@
       }
       this.mesh.count = c;
       // dots from the next hoop to the last drawn one
-      if (this.curve && c > 0) {
+      if (this.curve && c > 0 && this.curve.getLength() > 1) {
         const len = this.curve.getLength(), u0 = Math.min(1, this.passed * this.step / len), u1 = Math.min(1, (this.passed + c) * this.step / len);
         const n = Math.max(2, Math.floor((u1 - u0) * len / 40)), arr = new Float32Array(n * 3), v = this.s;
-        for (let i = 0; i < n; i++) { this.curve.getPointAt(u0 + (u1 - u0) * i / (n - 1), v); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
+        try { for (let i = 0; i < n; i++) { const u = Math.min(1, Math.max(0, u0 + (u1 - u0) * i / (n - 1))); this.curve.getPointAt(isFinite(u) ? u : 0, v); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; } } catch (e) { this.curve = null; }
         if (!this.dotT || this.dotT-- <= 0) { this.dots.geometry.setAttribute('position', new T.BufferAttribute(arr, 3)); this.dots.geometry.computeBoundingSphere(); this.dotT = 15; }
         this.dots.visible = true;
       } else this.dots.visible = false;
