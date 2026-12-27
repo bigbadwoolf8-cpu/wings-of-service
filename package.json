@@ -1,6 +1,6 @@
 {
   "name": "wings-of-service",
-  "version": "3.4.1",
+  "version": "3.4.2",
   "description": "Military pilot career game",
   "main": "src/main.js",
   "scripts": {

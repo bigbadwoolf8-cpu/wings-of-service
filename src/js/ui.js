@@ -117,6 +117,21 @@
   W.PadNav = PadNav;
   window.addEventListener('mousemove', () => document.body.classList.remove('padmode'));
 
+  // the game's logo: metallic lettering with wings either side of "OF"
+  W.logoHTML = () => '<div class="logo"><span class="w1">WINGS</span><span class="w2"><i></i>OF<i class="r"></i></span><span class="w3">SERVICE</span></div>';
+  // short drop-down lists become rows of buttons (the select stays, hidden, so the settings code is unchanged)
+  function segmentize(root) {
+    root.querySelectorAll('select').forEach(sel => {
+      if (sel.dataset.noseg !== undefined || sel.closest('.joygrid') || sel.options.length < 2 || sel.options.length > 4) return;
+      const opts = Array.from(sel.options); if (opts.some(o => o.textContent.length > 18)) return;
+      const seg = document.createElement('div'); seg.className = 'seg';
+      opts.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.dataset.short || o.textContent; b.dataset.v = o.value; b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); sync(); }; seg.appendChild(b); });
+      const sync = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === sel.value));
+      sel.addEventListener('change', sync); sel.style.display = 'none'; sel.after(seg); sync();
+      // values set by code after the screen is built
+      let last = sel.value; const iv = setInterval(() => { if (!sel.isConnected) return clearInterval(iv); if (sel.value !== last) { last = sel.value; sync(); } }, 200);
+    });
+  }
   class UI {
     constructor(app) { this.app = app; this.root = document.getElementById('screens'); this.previews = []; }
     show(html) {
@@ -124,6 +139,9 @@
       this.root.classList.remove('hidden');
       this.root.innerHTML = '<div class="screen">' + html + '</div>';
       this.root.scrollTop = 0;
+      if (this.bg) this.root.dataset.bg = this.bg; else delete this.root.dataset.bg;
+      this.bg = null;
+      segmentize(this.root);
       return this.root.firstChild;
     }
     hide() { this.previews.forEach(p => p.dispose()); this.previews = []; this.root.classList.add('hidden'); this.root.innerHTML = ''; }
@@ -134,25 +152,29 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
+      const ver = 'Version 3.4.2';
+      let pilot = '';
+      if (latest) {
+        const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
+        const where = latest.status === 'squadron' && latest.assignment ? latest.assignment.squadron : latest.status === 'ground' ? 'Ground duty' : 'Flight training';
+        pilot = '<div class="pilotcard"><b>Pilot: ' + esc(C().displayName(latest)) + '</b>' + esc(br ? br.name : '') + '<br>' + esc(where) + (latest.callsign ? ' · call sign ' + esc(latest.callsign) : '') + '<br>Flight hours ' + (latest.hours || 0).toFixed(1) + ' · sorties ' + (latest.sorties || 0) + '</div>';
+      }
+      this.bg = 'title';
       this.show(`
-        <div class="title-wrap">
-          <div class="emblem"></div>
-          <h1 class="game-title">WINGS OF SERVICE</h1>
-          <p class="subtitle">Enlist. Train. Earn your wings, your call sign and your aircraft.</p>
-          <div class="menu">
-            ${latest ? '<button class="btn primary" id="cont">Continue: ' + esc(C().displayName(latest)) + '</button>' : ''}
-            <button class="btn" id="new">New career</button>
+        <div class="title2"><div>
+          <div class="head">${W.logoHTML()}<div class="logo-sub">A military pilot career</div><div class="logo-ver">${ver} // Windows PC</div></div>
+          <div class="menu2">
+            ${latest ? '<button class="btn main" id="cont">Continue career<small>' + esc(C().displayName(latest)) + '</small></button>' : ''}
+            <button class="btn" id="new">New career<small>Enlist, train, earn your wings</small></button>
             <button class="btn" id="load">Load career</button>
-            <button class="btn" id="free">Free roam</button>
-            <button class="btn" id="dev">Developer mode</button>
-            <button class="btn" id="settings">Settings</button>
-            <button class="btn" id="controls">Controls</button>
-            <button class="btn" id="credits">Credits</button>
-            <button class="btn ghost" id="quit">Quit</button>
-          </div>
-          <p class="foot muted">Version 3.4.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
-          <p class="foot muted small">A work of fiction: its nations and services are invented and not affiliated with or endorsed by any real country or armed force.</p>
-        </div>`);
+            <button class="btn" id="free">Free roam<small>Any aircraft, no objectives</small></button>
+            <div class="split"><button class="btn" id="settings">Settings</button><button class="btn" id="controls">Controls</button></div>
+            <div class="split"><button class="btn" id="dev">Developer mode</button><button class="btn" id="credits">Credits</button></div>
+            <button class="btn" id="quit">Quit to desktop</button>
+          </div></div>
+          ${pilot}
+        </div>
+        <div class="titlefoot"><span class="hint">Keyboard, mouse, gamepad and flight stick · F11 full screen</span><br>A work of fiction: its nations and services are invented and not affiliated with or endorsed by any real country or armed force.</div>`);
       this.on('#cont', () => this.app.open(latest));
       this.on('#new', () => this.slots(true));
       this.on('#load', () => this.slots(false));
@@ -250,6 +272,7 @@
         }).join('');
         return rows ? '<div class="phase"><h3>' + esc(p.name) + ' <span class="muted small">· ' + esc(p.base) + '</span></h3>' + rows + '</div>' : '';
       }).join('');
+      this.bg = 'training';
       this.show(`
         <div class="topbar"><h2>Flight training</h2><div class="row"><button class="btn ghost sm" id="settings">Settings</button><button class="btn ghost sm" id="controls">Controls</button><button class="btn ghost sm" id="quit">Save and exit to title</button></div></div>
         <div class="cols"><div class="col-l">${this.profileCard(s)}
@@ -265,6 +288,7 @@
       const b = C().branch(s), n = W.NATIONS[s.nation];
       const d = W.SYLLABUS.find(x => x.id === exId), ac = W.AC[W.exerciseAircraft(exId, b, n, s)];
       const ph = b.phases.find(p => p.key === s.syllabus.find(e => e.id === exId).phase) || b.phases[b.phases.length - 1];
+      this.bg = 'training';
       this.show(`
         <div class="brief">
           <p class="muted">${esc(ph.base)} · ${esc(ph.name)}</p>
@@ -465,6 +489,7 @@
       const a = W.AC[s.assignment.acId], q = s.squadron;
       if (!q.board) { q.board = C().missionBoard(s); W.Saves.save(s); }
       const trans = C().transitionOptions(s);
+      this.bg = 'squadron';
       this.show(`
         <div class="topbar"><h2>${esc(s.assignment.squadron)} <span class="muted small">· ${esc(s.assignment.base)}</span></h2><div class="row"><button class="btn ghost sm" id="settings">Settings</button><button class="btn ghost sm" id="controls">Controls</button><button class="btn ghost sm" id="quit">Save and exit to title</button></div></div>
         <div class="cols"><div class="col-l">${this.profileCard(s)}
@@ -488,8 +513,9 @@
       const los = W.loadoutsFor(a, entry.kind);
       const m = W.makeMission(entry.kind, a, entry.lvl);
       const start = W.resolveStart(m, a, b);
+      this.bg = 'brief';
       this.show(`
-        <div class="brief"><p class="muted">${esc(s.assignment.squadron)} · ${esc(a.name)}</p><h2>${esc(m.name)}</h2>
+        <div class="brief mbrief"><p class="muted">${esc(s.assignment.squadron)} · ${esc(a.name)}</p><h2>${esc(m.name)}</h2>
         <div class="cols"><div class="col-l"><div class="card"><h3>Mission</h3><p>${esc(m.brief)}</p><ul>${m.tips.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>
           <p class="muted small">Departure: ${start === 'cat' ? 'catapult from ' + esc(b.carrier.name) : start === 'deckRun' ? 'ski-jump from ' + esc(b.carrier.name) : esc(s.assignment.base) + ', runway 36'}${m.night ? ' · night' : ''}</p></div>
           ${m.plan ? '<div class="card"><h3>Briefing map</h3><canvas id="bmap" width="520" height="340" style="width:100%;border-radius:6px"></canvas><p class="small muted">Red rings: SAM coverage. Dashed line: planned route.</p></div>' : ''}
@@ -632,58 +658,102 @@
       const axSel = (k) => '<select data-joy="' + k + '">' + [-1, 0, 1, 2, 3, 4, 5, 6, 7].map(i => '<option value="' + i + '" ' + (J[k] === i ? 'selected' : '') + '>' + (i < 0 ? 'none' : 'axis ' + i) + '</option>').join('') + '</select>';
       const btnSel = (k) => '<select data-joyb="' + k + '">' + Array.from({ length: 16 }, (_, i) => '<option value="' + i + '" ' + (J[k] === i ? 'selected' : '') + '>button ' + i + '</option>').join('') + '</select>';
       const inv = k => '<label class="chk"><input type="checkbox" data-inv="' + k + '" ' + (J[k] ? 'checked' : '') + '> invert</label>';
+      const padNames = { fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Comms menu', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)' };
+      const tab = this.setTab || 'flight';
+      this.bg = 'brief';
       this.show(`
-        <h2>Settings</h2>
-        <div class="grid2">
-          <div class="card form">
-            <h3>Game</h3>
-            <label>Master volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></label>
-            <label class="chk"><input type="checkbox" id="voice" ${S.voice ? 'checked' : ''}> Instructor voice (text-to-speech)</label>
-            <label class="chk"><input type="checkbox" id="warnvoice" ${S.warnVoice !== false ? 'checked' : ''}> Warning voice ("pull up", "missile")</label>
-            <label class="chk"><input type="checkbox" id="chatter" ${S.chatter !== false ? 'checked' : ''}> Background radio chatter</label>
-            <label>Flight model <select id="fm"><option value="arcade">Arcade: g limiter, forgiving stalls, lighter damage</option><option value="sim">Full simulation: G-LOC, wing drop, full damage effects</option></select></label>
-            <label class="chk"><input type="checkbox" id="gloc" ${S.gloc !== false ? 'checked' : ''}> Blackout, redout and G-LOC (full simulation)</label>
-            <label>Graphics quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-            <label>Resolution <select id="resmode"><option value="auto">Auto (holds the frame rate)</option><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="55">55%</option></select></label>
-            <label><input type="checkbox" id="showfps"> Show frame rate</label>
-            <label>Crepuscular rays <select id="godrays"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>
-            <label>Time of day <select id="tod"><option value="auto">Varies by sortie</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option></select></label>
-            <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option></select></label>
-            <p class="small muted">In flight: comma and full stop move the clock by 30 minutes, U changes the weather.</p>
-            <label class="chk"><input type="checkbox" id="pitview"> First person inside the modelled cockpit (where the aircraft has one)</label>
-            <label class="chk"><input type="checkbox" id="atc"> Air traffic control on the radio</label>
-            <label class="chk"><input type="checkbox" id="atctr"> Circuit traffic at the home base</label>
-            <label>Free look returns to centre <select id="lookret"><option value="1">When you let go</option><option value="0">Stays where you leave it (numpad 5 centres)</option></select></label>
-            <label>Flight-path guide <select id="guide"><option value="early">First sorties of each course</option><option value="always">Every sortie</option><option value="off">Off</option></select></label>
-            <label>Field of view <input type="range" id="fov" min="50" max="90" step="1" value="${S.fov}"></label>
-            <label>Units <select id="units"><option value="imperial">Knots and feet (aviation standard)</option><option value="metric">km/h and metres</option></select></label>
-            <button class="btn" id="fs">Toggle full screen (F11)</button>
-          </div>
-          <div class="card form">
-            <h3>Controls</h3>
-            <label class="chk"><input type="checkbox" id="inv" ${S.invertPitch ? 'checked' : ''}> Invert pitch</label>
-<label class="chk"><input type="checkbox" id="mcap" ${S.mouseCapture !== false ? 'checked' : ''}> Captive mouse: moving the mouse swings the camera around the aircraft (Esc frees it and pauses)</label>
-            <label class="chk"><input type="checkbox" id="invlook" ${S.invertLook ? 'checked' : ''}> Invert mouse look up and down</label>
-            <label class="chk"><input type="checkbox" id="ms" ${S.mouseSteer ? 'checked' : ''}> Mouse steering (mouse position acts as the stick)</label>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.4.2</div></div>
+        <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
+
+        <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>
+          <div class="card sec"><h3>Flight physics &amp; handling</h3><div class="form">
+            <label>Flight model mode <select id="fm"><option value="arcade">Arcade</option><option value="sim">Full simulation</option></select></label>
+            <label class="chk">Blackout, redout and G-LOC (full simulation) <input type="checkbox" id="gloc" ${S.gloc !== false ? 'checked' : ''}></label>
+          </div></div>
+          <div class="card sec"><h3>Instruments &amp; guidance</h3><div class="form">
+            <label>Flight-path guide hoops <select id="guide"><option value="early">First sorties</option><option value="always">Every sortie</option><option value="off">Off</option></select></label>
+            <label>Flight data units <select id="units"><option value="metric">Metric</option><option value="imperial">Imperial (kt/ft)</option></select></label>
+            <label class="chk">First person inside the modelled cockpit <input type="checkbox" id="pitview"></label>
+          </div></div>
+        </div><div class="card"><h3>Realism</h3>
+          <div class="realism" id="rtxt"></div><div class="rbar"><i id="rbar"></i></div>
+          <div class="rnote" id="rnote"></div>
+        </div></div></div>
+
+        <div class="tabpane" data-pane="controls"><h2 style="color:var(--gold)">Controls</h2><div class="setgrid"><div>
+          <div class="card sec"><h3>Mouse &amp; keyboard</h3><div class="form">
+            <label class="chk">Captive mouse: moving the mouse swings the camera (Esc frees it and pauses) <input type="checkbox" id="mcap" ${S.mouseCapture !== false ? 'checked' : ''}></label>
+            <label class="chk">Invert mouse look up and down <input type="checkbox" id="invlook" ${S.invertLook ? 'checked' : ''}></label>
+            <label class="chk">Mouse steering (mouse position acts as the stick) <input type="checkbox" id="ms" ${S.mouseSteer ? 'checked' : ''}></label>
+            <label class="chk">Invert pitch <input type="checkbox" id="inv" ${S.invertPitch ? 'checked' : ''}></label>
             <label>Mouse sensitivity <input type="range" id="msens" min="0.3" max="2" step="0.05" value="${S.mouseSens}"></label>
             <label>Keyboard sensitivity <input type="range" id="ksens" min="0.3" max="1" step="0.05" value="${S.kbSens}"></label>
             <label>Stick dead zone <input type="range" id="dz" min="0" max="0.3" step="0.01" value="${S.deadzone}"></label>
-            <h3>Flight stick / HOTAS mapping</h3>
+          </div></div>
+          <div class="card sec"><h3>Flight stick / HOTAS mapping</h3>
             <p class="small muted">Standard gamepads (Xbox, PlayStation) are mapped automatically. For a flight stick, move each control and watch the live readout to find its axis.</p>
             <div class="joygrid"><span>Roll</span>${axSel('roll')}${inv('invRoll')}<span>Pitch</span>${axSel('pitch')}${inv('invPitch')}<span>Throttle</span>${axSel('throttle')}${inv('invThrottle')}<span>Rudder</span>${axSel('yaw')}${inv('invYaw')}</div>
             <div class="joygrid"><span>Fire</span>${btnSel('fire')}<span></span><span>Weapon</span>${btnSel('weapon')}<span></span><span>Gear</span>${btnSel('gear')}<span></span><span>Flaps</span>${btnSel('flaps')}<span></span><span>Brakes</span>${btnSel('brake')}<span></span><span>Hook</span>${btnSel('hook')}<span></span></div>
-            <pre id="padread" class="padread">No controller detected. Press a button on it to wake it up.</pre>
-            <h3>Gamepad buttons</h3>
-            <label class="chk"><input type="checkbox" id="rumble" ${S.rumble !== false ? 'checked' : ''}> Vibration</label>
-            <label class="chk"><input type="checkbox" id="padinv" ${S.invertPadPitch ? 'checked' : ''}> Invert gamepad pitch</label>
-            <label>Right stick <select id="padlook"><option value="auto" ${(S.padLook || 'auto') === 'auto' ? 'selected' : ''}>Look around in the cockpit, rudder outside</option><option value="look" ${S.padLook === 'look' ? 'selected' : ''}>Always look around</option><option value="rudder" ${S.padLook === 'rudder' ? 'selected' : ''}>Always rudder</option></select></label>
-            <div class="joygrid">${Object.keys(W.DEFAULT_SETTINGS.pad).map(k => '<span>' + ({ fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Wingmen', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)' }[k]) + '</span><select data-padb="' + k + '">' + Array.from({ length: 17 }, (_, i) => '<option value="' + (i - 1) + '" ' + (((S.pad || W.DEFAULT_SETTINGS.pad)[k]) === i - 1 ? 'selected' : '') + '>' + (i ? 'button ' + (i - 1) : 'none') + '</option>').join('') + '</select><button class="btn sm" data-listen="' + k + '">Press…</button>').join('')}</div>
           </div>
-        </div>
-        <div class="row"><button class="btn primary" id="save">Save and go back</button></div>`);
+          <div class="card sec"><h3>Gamepad</h3><div class="form">
+            <label class="chk">Vibration <input type="checkbox" id="rumble" ${S.rumble !== false ? 'checked' : ''}></label>
+            <label class="chk">Invert gamepad pitch <input type="checkbox" id="padinv" ${S.invertPadPitch ? 'checked' : ''}></label>
+            <label>Right stick <select id="padlook"><option value="auto" ${(S.padLook || 'auto') === 'auto' ? 'selected' : ''}>Cockpit look</option><option value="look" ${S.padLook === 'look' ? 'selected' : ''}>Always look</option><option value="rudder" ${S.padLook === 'rudder' ? 'selected' : ''}>Always rudder</option></select></label></div>
+            <div class="joygrid">${Object.keys(W.DEFAULT_SETTINGS.pad).map(k => '<span>' + padNames[k] + '</span><select data-padb="' + k + '">' + Array.from({ length: 17 }, (_, i) => '<option value="' + (i - 1) + '" ' + (((S.pad || W.DEFAULT_SETTINGS.pad)[k]) === i - 1 ? 'selected' : '') + '>' + (i ? 'button ' + (i - 1) : 'none') + '</option>').join('') + '</select><button class="btn sm" data-listen="' + k + '">Press…</button>').join('')}</div>
+          </div>
+        </div><div class="card"><h3>Flight hardware detected</h3><div class="hwlist" id="hw"></div><pre id="padread" class="padread">No controller detected. Press a button on it to wake it up.</pre></div></div></div>
+
+        <div class="tabpane" data-pane="graphics"><h2 style="color:var(--gold)">Graphics</h2><div class="setgrid"><div>
+          <div class="card sec"><h3>Display</h3><div class="form">
+            <label>Graphics quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <label>Resolution <select id="resmode" data-noseg><option value="auto">Auto (holds the frame rate)</option><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="55">55%</option></select></label>
+            <label>Crepuscular rays <select id="godrays"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>
+            <label>Field of view <input type="range" id="fov" min="50" max="90" step="1" value="${S.fov}"></label>
+            <label class="chk">Show frame rate <input type="checkbox" id="showfps"></label>
+            <label>Full screen <button class="btn" id="fs">Toggle (F11)</button></label>
+          </div></div>
+        </div><div class="card"><h3>Tip</h3><p class="small">On a laptop without a separate graphics card, Medium quality with Auto resolution keeps the frame rate steady. High adds terrain shadows and more detail at range.</p></div></div></div>
+
+        <div class="tabpane" data-pane="audio"><h2 style="color:var(--gold)">Audio</h2><div class="setgrid"><div>
+          <div class="card sec"><h3>Sound &amp; radio</h3><div class="form">
+            <label>Master volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></label>
+            <label class="chk">Instructor voice (text-to-speech) <input type="checkbox" id="voice" ${S.voice ? 'checked' : ''}></label>
+            <label class="chk">Warning voice ("pull up", "missile") <input type="checkbox" id="warnvoice" ${S.warnVoice !== false ? 'checked' : ''}></label>
+            <label class="chk">Background radio chatter <input type="checkbox" id="chatter" ${S.chatter !== false ? 'checked' : ''}></label>
+            <label class="chk">Air traffic control on the radio <input type="checkbox" id="atc"></label>
+          </div></div>
+        </div><div></div></div></div>
+
+        <div class="tabpane" data-pane="gameplay"><h2 style="color:var(--gold)">Gameplay</h2><div class="setgrid"><div>
+          <div class="card sec"><h3>World</h3><div class="form">
+            <label>Time of day <select id="tod"><option value="auto">Varies by sortie</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option></select></label>
+            <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option></select></label>
+            <label class="chk">Circuit traffic at the home base <input type="checkbox" id="atctr"></label>
+          </div></div>
+          <div class="card sec"><h3>Camera</h3><div class="form">
+            <label>Free look after you let go <select id="lookret"><option value="1">Re-centres</option><option value="0">Stays put</option></select></label>
+          </div></div>
+        </div><div class="card"><h3>In flight</h3><p class="small">Comma and full stop move the clock by 30 minutes, U changes the weather. Numpad 5 re-centres the view.</p></div></div></div>
+
+        <div class="setfoot"><button class="btn" id="defaults">Default settings</button><div class="row" style="margin:0"><button class="btn" id="cancel">Cancel / discard</button><button class="btn primary" id="save">Apply &amp; save changes</button></div></div>`);
       const r = this.root;
       r.querySelector('#quality').value = S.quality; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
-      const id = setInterval(() => { const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
+      const panes = () => { const t = this.setTab || 'flight'; r.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.dataset.pane === t)); r.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); };
+      r.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { this.setTab = b.dataset.tab; panes(); }));
+      panes();
+      const realism = () => {
+        const sim = r.querySelector('#fm').value === 'sim', gl = r.querySelector('#gloc').checked, gd = r.querySelector('#guide').value;
+        const v = (sim ? 70 : 35) + (sim && gl ? 15 : 0) + (gd === 'off' ? 10 : gd === 'early' ? 5 : 0);
+        r.querySelector('#rtxt').textContent = 'Realism: ' + v + '% (' + (sim ? 'full simulation' : 'arcade') + ')';
+        r.querySelector('#rbar').style.width = v + '%';
+        r.querySelector('#rnote').textContent = sim ? 'Full simulation: no g limiter on older jets, a wing drops in the stall, damage takes full effect on controls, hydraulics and engines' + (gl ? ', and pulling too hard greys out your vision and can knock you unconscious.' : '. Blackout and G-LOC are switched off.') : 'Arcade: every aircraft has a g limiter, stalls recover by themselves, and damage is lighter. Engine failures, hydraulics and countermeasures still work.';
+      };
+      ['#fm', '#gloc', '#guide'].forEach(q => r.querySelector(q).addEventListener('change', realism)); realism();
+      const hw = () => { const el = r.querySelector('#hw'); if (!el) return; const ps = this.app.input.pads(); el.innerHTML = '• Keyboard and mouse: detected' + (ps.length ? ps.map(p => '<br>• ' + (p.mapping === 'standard' ? 'Gamepad' : 'Flight stick') + ': ' + esc(p.id.slice(0, 40))).join('') : '<br>• No gamepad or flight stick (press a button to wake it)'); };
+      hw();
+      this.on('#cancel', () => { clearInterval(id); back(); });
+      this.on('#defaults', () => { if (!confirm('Reset every setting to its default?')) return; clearInterval(id); const D = JSON.parse(JSON.stringify(W.DEFAULT_SETTINGS)); Object.keys(S).forEach(k => delete S[k]); Object.assign(S, D); this.settings(back); });
+      const id = setInterval(() => { hw(); const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
       this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {

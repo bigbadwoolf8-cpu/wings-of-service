@@ -24,7 +24,7 @@
       this.input.settings = this.settings;
       W.audio.vol = this.settings.volume; W.audio.voiceOn = this.settings.voice;
       document.addEventListener('click', () => W.audio.init(), { once: true });
-      try { const l = document.getElementById('loading'); if (l) l.textContent = 'Loading terrain…'; await W.loadTerrain(); if (l) l.textContent = 'Loading aircraft…'; await W.loadModels((i, n, k) => { if (l) l.textContent = 'Loading aircraft ' + (i + 1) + ' / ' + n; }); } catch (e) { console.error(e); alert('Could not load the terrain data: ' + e.message); }
+      try { const l = document.getElementById('loadmsg'), bar = document.querySelector('#loadbar i'); const set = (t, k) => { if (l) l.textContent = t; if (bar) bar.style.width = Math.round(k * 100) + '%'; }; set('Loading terrain…', 0.05); await W.loadTerrain(); set('Loading aircraft…', 0.4); await W.loadModels((i, n) => set('Loading aircraft ' + (i + 1) + ' / ' + n, 0.4 + 0.6 * (i + 1) / n)); } catch (e) { console.error(e); alert('Could not load the terrain data: ' + e.message); }
       try { this.flight = new W.Flight(this); } catch (e) { console.error(e); alert('Could not start 3D graphics (WebGL). Update your graphics driver and try again.\n\n' + e.message); }
       document.getElementById('loading').remove();
       this.ui.title();
