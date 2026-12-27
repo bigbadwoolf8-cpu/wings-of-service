@@ -152,6 +152,7 @@
   // a left click in the cockpit view on a switch or display works it instead of firing the gun
   window.addEventListener('mousedown', e => {
     const f = W.app && W.app.flight; if (!f || !f.running || f.paused || e.button !== 0) return;
-    if (W.Pit.click(f, (e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)) { e.stopImmediatePropagation(); }
+    const L = !!document.pointerLockElement; // captured mouse: click what is in the middle of the view
+    if (W.Pit.click(f, L ? 0 : (e.clientX / window.innerWidth) * 2 - 1, L ? 0 : -(e.clientY / window.innerHeight) * 2 + 1)) { e.stopImmediatePropagation(); }
   }, true);
 })();

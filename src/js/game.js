@@ -103,6 +103,7 @@
       document.getElementById('flight').style.cursor = S.mouseSteer ? 'crosshair' : 'default';
       this.last = performance.now();
       this.hud.msgs = [];
+      this.captureMouse();
       requestAnimationFrame(this.loop);
     }
 
@@ -497,8 +498,16 @@
       this.controlsHint = this.ctx.hint && this.app.input.device === 'gamepad' ? 'L-stick fly · R-stick rudder · RT/LT throttle · Y gear · X flaps · LB brakes' : this.ctx.hint;
     }
 
+    // captive mouse: on unless mouse steering uses the cursor position
+    captureMouse() {
+      const I = this.app.input, S = this.settings || {};
+      if (S.mouseCapture === false || S.mouseSteer) return;
+      I.onLockLost = () => { if (this.running && !this.paused && !this.ended) this.togglePause(); };
+      I.capture(document.getElementById('flight'));
+    }
     togglePause() {
       this.paused = !this.paused;
+      if (this.paused) this.app.input.release(); else this.captureMouse();
       W.audio.stopAll();
       this.app.ui.pauseMenu(this.paused, this);
     }
@@ -532,7 +541,7 @@
       this.ended = true; this.endAt = performance.now(); this.endShown = false;
       this.result = this.computeResult(passedFlag, reason);
     }
-    showEnd() { this.app.ui.flightEnd(this.result, () => this.stop(this.result)); }
+    showEnd() { this.app.input.release(); this.app.ui.flightEnd(this.result, () => this.stop(this.result)); }
     abort() {
       const r = this.computeResult(false, 'Sortie aborted');
       r.aborted = true;
@@ -543,7 +552,7 @@
       W.Combat.stop(this); if (this.ctx && this.ctx.battle) this.ctx.battle.dispose();
       { const el = document.getElementById('cloudfog'); if (el) el.style.opacity = 0; }
       this.running = false; this.paused = false;
-      this.app.input.active = false;
+      this.app.input.active = false; this.app.input.release(); this.app.input.onLockLost = null;
       W.audio.stopAll();
       this.weapons.clear();
       this.world.dispose();

@@ -150,7 +150,7 @@
             <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 3.4 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 3.4.1 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
           <p class="foot muted small">A work of fiction: its nations and services are invented and not affiliated with or endorsed by any real country or armed force.</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
@@ -289,7 +289,7 @@
       ] : [
         ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
         ['Gear · flaps · brakes', 'G · F · B'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
-        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Flares · chaff', 'L · O'], ['Radar on / silent · fire handle', 'I · Y'], ['Comms menu: wingmen orders, AWACS', 'Tab, then 1–0'], ['Wingmen: attack · engage · rejoin · cover', 'F1 · F2 · F3 · F4'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
+        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Flares · chaff', 'L · O'], ['Radar on / silent · fire handle', 'I · Y'], ['Comms menu: wingmen orders, AWACS', 'Tab, then 1–0'], ['Wingmen: attack · engage · rejoin · cover', 'F1 · F2 · F3 · F4'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Move the mouse (captive mouse) or hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
       ];
       return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
     }
@@ -662,6 +662,8 @@
           <div class="card form">
             <h3>Controls</h3>
             <label class="chk"><input type="checkbox" id="inv" ${S.invertPitch ? 'checked' : ''}> Invert pitch</label>
+<label class="chk"><input type="checkbox" id="mcap" ${S.mouseCapture !== false ? 'checked' : ''}> Captive mouse: moving the mouse swings the camera around the aircraft (Esc frees it and pauses)</label>
+            <label class="chk"><input type="checkbox" id="invlook" ${S.invertLook ? 'checked' : ''}> Invert mouse look up and down</label>
             <label class="chk"><input type="checkbox" id="ms" ${S.mouseSteer ? 'checked' : ''}> Mouse steering (mouse position acts as the stick)</label>
             <label>Mouse sensitivity <input type="range" id="msens" min="0.3" max="2" step="0.05" value="${S.mouseSens}"></label>
             <label>Keyboard sensitivity <input type="range" id="ksens" min="0.3" max="1" step="0.05" value="${S.kbSens}"></label>
@@ -688,7 +690,7 @@
         clearInterval(id);
         S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
         S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
-        S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
+        S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseCapture = r.querySelector('#mcap').checked; S.invertLook = r.querySelector('#invlook').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
         r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.value; });
         r.querySelectorAll('[data-inv]').forEach(e => { J[e.dataset.inv] = e.checked; });

@@ -767,6 +767,7 @@
         x.textAlign = 'center'; x.font = '700 15px Bahnschrift, Arial';
         cs.forEach((c, i) => { if (c[1] === 'red' && !blink && c[0] === 'ENG FIRE') return; x.fillStyle = c[1] === 'red' ? C.RED : C.AMBER; x.fillText(c[0], w / 2 - 250 + (i % 4) * 166, h - 28 - Math.floor(i / 4) * 20); });
       }
+      { const I = g.app.input; if (I.wantLock && !I.locked && !g.paused) { x.textAlign = 'center'; x.font = '600 14px Bahnschrift, Arial'; x.fillStyle = 'rgba(233,241,247,0.8)'; x.fillText('Click to capture the mouse for free look', w / 2, h - 60); } }
       // communications menu
       if (g.comms && g.comms.open) {
         const bx = Math.round(w / 2 - 170), by = Math.round(h * 0.2), pad = g.app.input.device === 'gamepad';
