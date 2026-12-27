@@ -19,6 +19,8 @@
     hazy: { name: 'Hazy', mie: 2.8, hm: 1500, humidity: 0.55, clouds: 0.12 },
     humid: { name: 'Humid', mie: 1.6, hm: 1300, humidity: 0.92, clouds: 0.5 },
     cloudy: { name: 'Broken cloud', mie: 1.8, hm: 1300, humidity: 0.75, clouds: 0.85 },
+    rain: { name: 'Rain', mie: 2.4, hm: 1400, humidity: 1.0, clouds: 0.95, rain: 1 },
+    storm: { name: 'Thunderstorm', mie: 2.8, hm: 1500, humidity: 1.0, clouds: 1.0, rain: 1.4, lightning: true },
   };
   W.TIMES = { dawn: 6.4, morning: 9, noon: 12.5, afternoon: 15.5, dusk: 18.1, night: 22.5 };
 
@@ -333,7 +335,7 @@ vec3 skyRadiance(vec3 camPos, vec3 dir, float disks) {
     if (night) tod = 'night';
     else if (tod === 'auto' || !W.TIMES[tod]) tod = pickW([['dawn', 1], ['morning', 3], ['noon', 2], ['afternoon', 3], ['dusk', 1.5]]);
     let wx = (opts.env && opts.env.weather && opts.env.weather !== 'auto' ? opts.env.weather : null) || (S && S.weather) || 'auto';
-    if (!W.WEATHER[wx]) wx = pickW([['clear', 4], ['hazy', 1.5], ['humid', 2], ['cloudy', 1.5]]);
+    if (!W.WEATHER[wx]) wx = pickW([['clear', 4], ['hazy', 1.5], ['humid', 2], ['cloudy', 1.5], ['rain', 0.7], ['storm', 0.3]]);
     const hours = W.TIMES[tod] + (tod === 'night' ? 0 : (Math.random() - 0.5) * 0.4);
     return { tod, hours, weather: wx };
   };

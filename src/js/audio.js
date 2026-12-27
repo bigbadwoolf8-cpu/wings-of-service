@@ -80,9 +80,9 @@
       if (!this.ctx) return;
       const t = this.ctx.currentTime;
       if (!kind) { this.warnG.gain.setTargetAtTime(0, t, 0.02); return; }
-      const f = { stall: 420, pullup: 1100, lock: 1600, tone: 700, fuel: 600 }[kind] || 800;
+      const f = { stall: 420, pullup: 1100, lock: 1600, tone: 700, fuel: 600, missile: 1900 }[kind] || 800;
       this.warn.frequency.setValueAtTime(f, t);
-      const on = Math.floor(t * (kind === 'lock' ? 12 : 4)) % 2 === 0;
+      const on = Math.floor(t * (kind === 'lock' ? 12 : kind === 'missile' ? 16 : 4)) % 2 === 0;
       this.warnG.gain.setTargetAtTime(on ? (kind === 'tone' ? 0.05 : 0.1) : 0, t, 0.01);
     }
     blip(freq, dur, vol, type) {
@@ -113,7 +113,9 @@
       const male = en.filter(x => /david|mark|guy|george|ryan|james|male|daniel|alex|fred/i.test(x.name));
       const female = en.filter(x => /zira|hazel|susan|female|samantha|aria|jenny|libby/i.test(x.name));
       if (kind === 'wing') return female[0] || male[1] || en[1] || en[0];
-      if (kind === 'tower') return male[1] || en[2] || en[0];
+      if (kind === 'betty') return female[1] || female[0] || en[0];
+      if (kind === 'chat') return male[2] || male[1] || en[3] || en[0];
+      if (kind === 'tower' || kind === 'awacs') return male[1] || en[2] || en[0];
       return male[0] || en[0];
     }
     // speak over the radio: kind = cmdr (instructor / command), wing, tower. prio: higher interrupts lower.
@@ -134,7 +136,7 @@
       try {
         const u = new SpeechSynthesisUtterance(q.text.replace(/[^\w\s.,'!?-]/g, ' '));
         const v = this.pickVoice(q.kind); if (v) u.voice = v;
-        u.rate = q.kind === 'cmdr' ? 1.18 : 1.1; u.pitch = q.kind === 'cmdr' ? 0.75 : q.kind === 'wing' ? 1.05 : 0.9; u.volume = 1;
+        u.rate = q.kind === 'cmdr' ? 1.18 : q.kind === 'betty' ? 1.05 : 1.1; u.pitch = q.kind === 'cmdr' ? 0.75 : q.kind === 'wing' ? 1.05 : q.kind === 'betty' ? 1.25 : 0.9; u.volume = q.kind === 'chat' ? 0.55 : 1;
         const done = () => { this.squelch(false); this.speaking = false; this.curText = null; setTimeout(() => this.pump(), 150); };
         u.onend = done; u.onerror = done;
         setTimeout(() => speechSynthesis.speak(u), 90);

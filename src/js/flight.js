@@ -33,6 +33,8 @@
       this.fuelBurn = 1 / (60 * ac.fuel); // fraction per second at cruise throttle
       this.surface = null;
       this.lift = 0;
+      // flight-model mode, aircraft systems (damage) and loadout effects
+      this.fm = 'arcade'; this.sys = W.newSystems ? W.newSystems(ac) : null; this.massK = 1; this.dragK = 0; this._sf = null; this.wingDrop = 0;
     }
     wave(M) {
       const s = W.smooth;
@@ -71,7 +73,7 @@
     }
     thrustAccel(sigma, V) {
       if (this.fuel <= 0 || this.engineOut) return 0;
-      let full = this.thrustFull * Math.pow(sigma, this.ac.lapse);
+      let full = this.thrustFull * Math.pow(sigma, this.ac.lapse) * (this._sf ? this._sf.thrust : 1) / (this.massK || 1);
       if (this.ac.prop) full *= clamp(1.6 - 0.6 * V / this.ac.vmax, 0.3, 1.6);
       const t = this.throttle;
       if (this.ac.ab) return t <= 0.85 ? full * 0.62 * (t / 0.85) : full * (0.62 + 0.38 * (t - 0.85) / 0.15);
@@ -94,7 +96,9 @@
       const alpha = Math.atan2(-vb.y, -vb.z), beta = Math.atan2(vb.x, Math.max(1, -vb.z));
       this.alpha = alpha; this.beta = beta;
       const fwd = this.fwd, up = this.up, right = this.right;
-      const vsEff = ac.vs * (1 - 0.22 * this.flaps);
+      const sim = this.fm === 'sim';
+      const SF = this._sf = W.sysFactors ? W.sysFactors(this) : { elev: 1, ail: 1, rud: 1, thrust: 1, bias: 0 };
+      const vsEff = ac.vs * (1 - 0.22 * this.flaps) * Math.sqrt(this.massK || 1);
       // fuel burn
       const burn = this.fuelBurn * (0.25 + this.throttle * 0.9 + (ac.ab && this.throttle > 0.85 ? 2.5 : 0));
       this.fuel = Math.max(0, this.fuel - burn * dt * (env.fuelScale || 1));
@@ -109,14 +113,15 @@
       else clN = Math.sign(alpha) * Math.max(0.3, 1 - (aA - as) / (as * 1.2));
       this.stalled = aA > as && V > 5;
       let aLift = G * sigma * (V / vsEff) * (V / vsEff) * clN;
-      const gCap = ac.g * G * (this.fbw ? 1.0 : 1.35);
+      // arcade: a g limiter on every aircraft; full simulation: only fly-by-wire jets have one
+      const gCap = ac.g * G * (this.fbw || !sim ? 1.0 : 1.35);
       aLift = clamp(aLift, -gCap * 0.5, gCap);
       const vdir = va.clone().divideScalar(V);
       const liftDir = up.clone().addScaledVector(vdir, -up.dot(vdir)).normalize();
       const acc = new T.Vector3();
       acc.addScaledVector(liftDir, aLift);
       // drag
-      let extra = (this.gear ? 0.35 : 0) + 0.5 * this.flaps + (this.brake ? 0.9 : 0) + Math.max(0, aA - as) * 3 + Math.abs(beta) * 1.5;
+      let extra = (this.dragK || 0) + (this.gear ? 0.35 : 0) + 0.5 * this.flaps + (this.brake ? 0.9 : 0) + Math.max(0, aA - as) * 3 + Math.abs(beta) * 1.5;
       const aD = this.k0 * sigma * V * V * this.wave(this.mach) * (1 + extra) + this.Ki * aLift * aLift / (sigma * V * V + 1);
       acc.addScaledVector(vdir, -aD);
       // thrust (vectored for STOVL)
@@ -141,12 +146,21 @@
       const hover = ac.stovl && this.nozzle > 0.5;
       if (hover) eff = Math.max(eff, 0.7);
       let pMax = Math.min(this.pitchMax, ac.g * G * 1.15 / Math.max(V, 25));
-      let qc = inp.pitch * pMax * (hover ? 0.4 : eff);
+      let qc = inp.pitch * pMax * (hover ? 0.4 : eff) * SF.elev;
       if (this.fbw && !hover && alpha > as * 0.92 && qc > 0) qc *= clamp(1 - (alpha - as * 0.92) / (as * 0.1), 0, 1);
       const rollEff = clamp(Math.pow(V / (ac.vs * 2.2), 2) * sigma, 0.22, 1);
-      const pc = inp.roll * ac.roll * D2R * (hover ? 0.3 : Math.min(eff, rollEff));
-      let rc = inp.yaw * 14 * D2R * eff;
-      if (this.stalled) { qc -= (aA - as) * 2.5; if (!this.fbw) rc += (Math.random() - 0.5) * 0.4; }
+      let pc = inp.roll * ac.roll * D2R * (hover ? 0.3 : Math.min(eff, rollEff)) * SF.ail + SF.bias * Math.min(1, V / 80);
+      let rc = inp.yaw * 14 * D2R * eff * SF.rud;
+      if (this.stalled) {
+        if (!sim) qc -= (aA - as) * 4.5; // arcade: the nose drops by itself and the wings stay level
+        else {
+          qc -= (aA - as) * 2.0;
+          // full simulation: a wing drops in the stall (fly-by-wire limits it unless far past the limit)
+          if (!this.wingDrop) this.wingDrop = (Math.random() < 0.5 ? -1 : 1);
+          const deep = this.fbw ? Math.max(0, aA - as * 1.15) : (aA - as);
+          pc += this.wingDrop * deep * 3.5; rc += (Math.random() - 0.5) * (this.fbw ? 0.1 : 0.45);
+        }
+      } else this.wingDrop = 0;
       // weathervane: yaw toward airflow
       rc += beta * 2.5 * Math.max(eff, 0.3);
       const target = new T.Vector3(qc, -rc, -pc);
@@ -438,13 +452,18 @@
       for (let i = this.missiles.length - 1; i >= 0; i--) {
         const m = this.missiles[i];
         m.life -= dt; m.age += dt;
-        const burning = m.age > 0.35 && m.age < 6;
+        const burning = m.age > 0.35 && m.age < (m.burn || 6);
         if (m.age < 0.35) { m.vel.y -= 9.8 * dt; m.pos.addScaledVector(m.vel, dt); m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().sub(m.owner.fwd || m.vel)); continue; }
         if (m.glow) m.glow.visible = burning;
-        if (burning) m.speed = Math.min(950, m.speed + 300 * dt); else m.speed -= 45 * dt;
-        if (m.age > 6 && m.speed < 220) m.target = null;
+        if (burning) m.speed = Math.min(m.vmax || 950, m.speed + 300 * dt); else m.speed -= (m.decel || 45) * dt;
+        if (m.age > (m.burn || 6) && m.speed < 220) m.target = null;
         let dir = m.vel.clone().normalize();
-        if (m.target && m.target.alive) {
+        if (m.target && this.seek) this.seek(m, dt);
+        if (m.target && m.target.isDecoy) {
+          const want = m.target.pos.clone().sub(m.pos).normalize();
+          dir.lerp(want, Math.min(1, dt * m.agility)).normalize();
+          if (m.pos.distanceTo(m.target.pos) < 25) { this.world.explosion(m.pos.clone(), 0.35); m.life = 0; }
+        } else if (m.target && m.target.alive) {
           const lead = m.target.pos.clone().addScaledVector(m.target.vel || new T.Vector3(), Math.min(4, m.pos.distanceTo(m.target.pos) / m.speed));
           const want = lead.sub(m.pos).normalize();
           dir.lerp(want, Math.min(1, dt * m.agility)).normalize();

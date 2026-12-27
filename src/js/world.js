@@ -508,7 +508,7 @@ void main() {
       // sea state and ship wake for the water shader
       const sh = this.terrain.shared;
       if (sh && sh.uWind) {
-        const wk = { clear: 0.3, hazy: 0.25, humid: 0.4, cloudy: 0.75 }[this.atm.weatherKey] || 0.35;
+        const wk = { clear: 0.3, hazy: 0.25, humid: 0.4, cloudy: 0.75, rain: 0.9, storm: 1 }[this.atm.weatherKey] || 0.35;
         const wl = this.wind.length();
         sh.uWind.value.set(this.wind.x, this.wind.z, wl > 0.5 ? Math.atan2(this.wind.z, this.wind.x) : 0.6, Math.min(1, wk + wl * 0.04));
         const C = this.carrier;

@@ -9,7 +9,7 @@
     joy: { roll: 0, pitch: 1, throttle: 2, yaw: 5, invRoll: false, invPitch: false, invThrottle: true, invYaw: false, fire: 0, weapon: 1, gear: 2, flaps: 3, brake: 4, hook: 5 },
     pad: { fire: 0, weapon: 1, flaps: 2, gear: 3, brake: 4, hook: 5, camera: 8, pause: 9, weaponCycle: 10, wingCycle: 11, launch: 12, nozzle: 13, target: 14, drop: 15, lights: -1 },
     rumble: true, invertPadPitch: false, padLook: 'auto', lookReturn: true,
-    volume: 1.0, voice: true, quality: 'medium', godRays: 'low', resolution: 'auto', showFps: false, timeOfDay: 'auto', weather: 'auto', units: 'imperial', cockpitView: true, guide: 'early', atc: true, atcTraffic: true, difficulty: 'standard', fov: 65
+    volume: 1.0, voice: true, warnVoice: true, chatter: true, flightModel: 'arcade', gloc: true, quality: 'medium', godRays: 'low', resolution: 'auto', showFps: false, timeOfDay: 'auto', weather: 'auto', units: 'imperial', cockpitView: true, guide: 'early', atc: true, atcTraffic: true, difficulty: 'standard', fov: 65
   };
   W.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 
@@ -25,7 +25,7 @@
         if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
         if (!this.keys.has(e.code)) this.pressed.add(e.code);
         this.keys.add(e.code); this.device = 'keyboard';
-        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F2', 'F3'].includes(e.code) && this.active) e.preventDefault();
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1', 'F2', 'F3', 'F4'].includes(e.code) && this.active) e.preventDefault();
       });
       window.addEventListener('keyup', e => this.keys.delete(e.code));
       window.addEventListener('blur', () => this.keys.clear());
@@ -53,7 +53,7 @@
     poll(dt) {
       const s = this.settings, st = this.state, k = this.keys;
       const actions = new Set();
-      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', NumpadEnter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm' };
+      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', NumpadEnter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm', F4: 'wingCover', Tab: 'comms', KeyO: 'chaff', KeyI: 'radar', KeyY: 'fireHandle' };
       this.pressed.forEach(c => { if (mapKey[c]) actions.add(mapKey[c]); });
       if (this.pressed.has('Mouse2')) actions.add('weapon');
       // keyboard axes with smoothing
@@ -69,8 +69,11 @@
       let thrDelta = 0, thrAbs = null;
       if (k.has('ShiftLeft') || k.has('ShiftRight') || k.has('Equal') || k.has('NumpadAdd')) thrDelta += 0.5;
       if (k.has('ControlLeft') || k.has('ControlRight') || k.has('Minus') || k.has('NumpadSubtract')) thrDelta -= 0.5;
-      for (let i = 1; i <= 9; i++) if (this.pressed.has('Digit' + i)) thrAbs = i / 10;
-      if (this.pressed.has('Digit0')) thrAbs = 1;
+      for (let i = 0; i <= 9; i++) if (this.pressed.has('Digit' + i)) actions.add('d' + (i || 10));
+      if (!this.digitsCaptured) {
+        for (let i = 1; i <= 9; i++) if (this.pressed.has('Digit' + i)) thrAbs = i / 10;
+        if (this.pressed.has('Digit0')) thrAbs = 1;
+      }
       if (this.pressed.has('Backquote')) thrAbs = 0;
       if (this.wheel) { thrDelta += this.wheel * 3; this.wheel = 0; }
       let fire = k.has('Space') || this.mouse.left;
@@ -194,8 +197,8 @@
   // Name of the control for an action, matching the device the player is using
   W.keyName = function (action) {
     const pad = W.app && W.app.input && W.app.input.device === 'gamepad';
-    const K = { launch: 'C', target: 'T', end: 'K', flares: 'L', gear: 'G', hook: 'H', nozzle: 'N', drop: 'J', weapon: 'X' };
-    const P = { launch: 'D-pad up', target: 'D-pad left', end: 'Menu, End sortie', flares: 'D-pad down', gear: 'Y', hook: 'RB', nozzle: 'D-pad down', drop: 'D-pad right', weapon: 'B' };
+    const K = { launch: 'C', target: 'T', end: 'K', flares: 'L', chaff: 'O', radar: 'I', fireHandle: 'Y', comms: 'Tab', gear: 'G', hook: 'H', nozzle: 'N', drop: 'J', weapon: 'X' };
+    const P = { launch: 'D-pad up', target: 'D-pad left', end: 'Menu, End sortie', flares: 'D-pad down', chaff: 'D-pad down', radar: 'comms menu (R-stick click)', fireHandle: 'comms menu (R-stick click)', comms: 'R-stick click', gear: 'Y', hook: 'RB', nozzle: 'D-pad down', drop: 'D-pad right', weapon: 'B' };
     return (pad ? P : K)[action] || action;
   };
 })();

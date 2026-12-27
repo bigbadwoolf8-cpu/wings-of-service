@@ -36,7 +36,7 @@
     done(o, silent) { if (o.done) return; o.done = true; this.objScore += o.pts; W.audio.blip(880, 0.15, 0.12); if (!silent) this.f.hud.message('Objective complete: ' + o.text, W.HUDCOL.GREEN, 3); }
     failObj(o) { o.failed = true; }
     say(text, voice, kind) {
-      const who = kind === 'wing' ? 'WINGMAN' : kind === 'tower' ? 'TOWER' : (this.f.cmdr ? this.f.cmdr.name : 'COMMAND');
+      const who = kind === 'wing' ? 'WINGMAN' : kind === 'tower' ? 'TOWER' : kind === 'awacs' ? 'AWACS' : (this.f.cmdr ? this.f.cmdr.name : 'COMMAND');
       this.f.hud.message(who + ': ' + text, kind === 'wing' ? W.HUDCOL.CYAN : W.HUDCOL.WHITE, 6);
       if (voice !== false) W.audio.say(text, voice === true, kind || 'cmdr', voice === true ? 2 : 2);
       if (this.f.cmdr) this.f.cmdr.quiet = 0;
@@ -112,26 +112,21 @@
         if (!th.site.alive) return;
         th.cooldown -= dt;
         const d = Math.hypot(P.pos.x - th.pos.x, P.pos.z - th.pos.z);
-        const r = th.radius * this.stealthFactor;
+        const r = th.radius * this.stealthFactor * (this.f.rcs || 1);
         const visible = d < r && agl > 110;
-        if (visible) { th.exposure += dt; warn = th.exposure > 4 ? 'SAM LAUNCH' : 'RADAR LOCK'; } else th.exposure = Math.max(0, th.exposure - dt * 2);
+        // beaming the site (moving across its radar beam) slows the track: the Doppler notch
+        const los = P.pos.clone().sub(th.pos).normalize(), vr = Math.abs(P.vel.dot(los)), notch = P.V > 60 && vr < P.V * 0.28;
+        if (visible) { th.exposure += dt * (notch ? 0.3 : 1); warn = th.exposure > 4 ? 'SAM LAUNCH' : 'RADAR LOCK'; } else th.exposure = Math.max(0, th.exposure - dt * 2);
         if (visible && th.exposure > 4 && th.cooldown <= 0) {
           th.cooldown = 14;
           const launcher = { pos: th.pos.clone().add(new T.Vector3(0, 10, 0)), vel: new T.Vector3(0, 60, 0), fwd: new T.Vector3(0, 1, 0), up: new T.Vector3(1, 0, 0), hostileOwner: true };
-          const m = this.f.weapons.fireMissile(launcher, this.f.playerTarget(), 2.6);
-          m.hostile = true;
-          this.say('SAM launch! Break and use countermeasures (' + W.keyName('flares') + ').', true);
+          const m = W.EW.launch(this.f, launcher, this.f.playerTarget(), 'rad', { agility: 2.6, hostile: true, launcher: th.site });
+          this.say('SAM launch! Beam it and drop chaff (' + W.keyName('chaff') + ').', true);
           this.extra.samLaunches = (this.extra.samLaunches || 0) + 1;
         }
       });
       this.samWarning = warn;
-      // countermeasures
-      if (this.f.flarePulse) {
-        this.state.flares = (this.state.flares || 0) + 1;
-        for (let i = 0; i < 4; i++) this.world.puff(P.pos.clone().add(new T.Vector3(rnd(-5, 5), -3 - i * 2, rnd(-5, 5))), 0xffe0a0, 2, 1.5);
-        this.f.weapons.missiles.forEach(m => { if (m.hostile && m.target && m.pos.distanceTo(P.pos) < 3500 && Math.random() < 0.65) m.target = null; });
-        W.audio.blip(1400, 0.08, 0.1);
-      }
+      if (this.f.flarePulse) this.state.flares = (this.state.flares || 0) + 1;
     }
     // ---------- landing ----------
     gradeLanding(td) {
@@ -760,7 +755,7 @@
     tips: ['X fires the selected weapon, R changes weapon, T changes target.', 'Keep the target near the centre for about a second until LOCK shows, then fire.'],
     start: 'air', get startOpts() { return { x: SX(9000), z: -2000, alt: 3000, hdg: W.SEA < 0 ? 290 : 70 }; },
     setup(ctx) {
-      ctx.title = 'Missile range'; ctx.f.ammo.aam = 5; ctx.f.opts.ac = Object.assign({}, ctx.f.opts.ac, { aam: 5 }); ctx.f.weaponSel = 'aam';
+      ctx.title = 'Missile range'; ctx.f.ammo.srm = 5; ctx.f.ammo.mrm = 0; ctx.f.aamKind = 'srm'; ctx.f.opts.ac = Object.assign({}, ctx.f.opts.ac, { aam: 5 }); ctx.f.weaponSel = 'aam';
       ctx.state.k = 0;
       for (let i = 0; i < 3; i++) { const d = ctx.ai('TDRONE', { pos: new T.Vector3(SX(22000 + i * 2500), 2600 + i * 400, -4000 + i * 3500), hdg: W.SEA < 0 ? 160 - i * 30 : 200 + i * 30, speed: 140, hostile: true, label: 'DRONE ' + (i + 1), turn: 4 }); d.update = function (dt) { this.flyToward(new T.Vector3(SX(24000) + Math.sin(ctx.time * 0.05 + i) * 6000, 2600 + i * 400, Math.cos(ctx.time * 0.05 + i) * 6000), 140, dt, 4); }; }
       ctx.o1 = ctx.obj('Destroy 3 target drones (0)', 100);
@@ -785,6 +780,7 @@
     return { id: 'IL78RU', drogue: true };
   }
   W.tankerFor = tankerFor;
+  W.refuelSetup = (ctx, o) => refuelSetup(ctx, o); W.refuelUpdate = (ctx, R2, dt) => refuelUpdate(ctx, R2, dt);
   function refuelSetup(ctx, o) {
     const tk = tankerFor(ctx.f.opts.nation.id, ctx.f.opts.branch.id);
     const P = ctx.plane;
@@ -1150,7 +1146,7 @@
     fly(w, dt) {
       const ctx = this.ctx, P = ctx.plane;
       // defend against missiles with flares
-      ctx.f.weapons.missiles.forEach(ms => { if (ms.target === w && !ms.decoy && ms.pos.distanceTo(w.pos) < 2500) { ms.decoy = true; ctx.world.puff(w.pos.clone(), 0xffe0a0, 3, 1.5); if (Math.random() < 0.6) ms.target = null; } });
+      ctx.f.weapons.missiles.forEach(ms => { if (ms.target === w && !ms.decoyed && ms.pos.distanceTo(w.pos) < 3000) { ms.decoyed = true; W.EW.dropDecoys(ctx.f, w, 'both'); } });
       const tgt = this.targetFor(w);
       const spdMax = Math.min(w.ac.vmax * 0.85, 320);
       if (!tgt) {
@@ -1179,7 +1175,7 @@
       w.flyToward(tgt.pos.clone().addScaledVector(tgt.vel || new T.Vector3(), Math.min(2, d / 900)), spdMax, dt);
       const ang = Math.acos(clamp(tgt.pos.clone().sub(w.pos).normalize().dot(w.fwd), -1, 1));
       w.mslT -= dt;
-      if (w.aam > 0 && w.mslT <= 0 && d < 8000 && d > 600 && ang < 0.35) { w.aam--; w.mslT = 14; ctx.f.weapons.fireMissile(w, tgt, 3.4); ctx.say(w.callsign + ', fox two!', true, 'wing'); }
+      if (w.aam > 0 && w.mslT <= 0 && d < 15000 && d > 600 && ang < 0.35) { const rad = d > 5500; w.aam--; w.mslT = 14; W.EW.launch(ctx.f, w, tgt, rad ? 'rad' : 'ir', { agility: 3.4 }); ctx.say(w.callsign + (rad ? ', fox three!' : ', fox two!'), true, 'wing'); }
       if (d < 800 && ang < 0.08) ctx.f.weapons.fireGun(w, dt);
     }
     update() {
@@ -1196,6 +1192,7 @@
   // friendlies that hostile AI can pick on
   function friendlies(ctx) { const l = [ctx.f.playerTarget()]; if (ctx.wingmen) ctx.wingmen.alive().forEach(w => l.push(w)); return l; }
   W.friendlies = friendlies;
+  W.wingmenFor = (ac, lvl) => wingmenFor(ac, lvl); W.recovery = (ctx, o, dt) => recovery(ctx, o, dt); W.missionBase = def => missionBase(def);
   function wingmenFor(ac, lvl) {
     if (['fighter', 'strike', 'attack', 'interceptor'].includes(ac.role)) return lvl >= 4 ? 3 : 1;
     if (ac.role === 'bomber') return 1;
@@ -1207,29 +1204,21 @@
 
   // Combat air patrol / intercept
   GEN.cap = function (ac, lvl) {
-    const n = Math.min(4, 2 + Math.floor(lvl / 3));
+    const CS = W.Campaign ? W.Campaign.scale() : { air: 1 };
+    const n = clamp(Math.round((2 + Math.floor(lvl / 3)) * CS.air), 1, 5);
+    const plan = { bandits: [new T.Vector3(SX(45000), 0, -10000)] };
     return missionBase({
-      kind: 'cap', name: 'Combat air patrol', brief: n + ' hostile fighters are inbound from the ' + (W.SEA < 0 ? 'west' : 'east') + '. Intercept and destroy them, then recover.' + (wingmenFor(ac, lvl) ? ' You lead a ' + (wingmenFor(ac, lvl) + 1) + '-ship flight.' : ''),
+      kind: 'cap', name: 'Combat air patrol', plan, brief: n + ' hostile fighters are inbound from the ' + (W.SEA < 0 ? 'west' : 'east') + '. Intercept and destroy them, then recover.' + (wingmenFor(ac, lvl) ? ' You lead a ' + (wingmenFor(ac, lvl) + 1) + '-ship flight.' : ''),
       tips: ['Missiles: wait for LOCK, then X. Guns: Space with the amber cue on the target.', 'Countermeasures: L (gamepad: D-pad down). Turn hard across an incoming missile.', 'Wingmen: F1 attack my target, F2 engage at will, F3 rejoin (gamepad: right-stick click cycles).'],
       carrier: ac.carrier, start: ac.carrier ? 'carrier' : 'runway',
       setup(ctx) {
-        ctx.title = 'CAP'; ctx.mapRange = 40000;
+        ctx.title = 'CAP'; ctx.mapRange = 40000; W.Radio.start(ctx);
         ctx.state.k = 0; ctx.state.n = n;
         const base = ctx.carrier ? ctx.carrier.pos.clone() : new T.Vector3(0, 0, 0);
         for (let i = 0; i < n; i++) {
           const b = ctx.ai('BANDIT', { pos: base.clone().add(new T.Vector3(SX(45000 + i * 1500), 5500 + i * 300, -10000 + i * 2500)), hdg: W.SEA < 0 ? 100 : 260, speed: 220, hostile: true, label: 'BANDIT', turn: 9 + lvl * 0.4 });
-          b.mslT = 25 + i * 8;
-          b.update = function (dt) {
-            this.retarget = (this.retarget || 0) - dt;
-            if (this.retarget <= 0 || !this.tgt || !this.tgt.alive) { this.retarget = 6; const fl = friendlies(ctx); this.tgt = fl.reduce((a, c) => c.pos.distanceTo(this.pos) < a.pos.distanceTo(this.pos) ? c : a, fl[0]); }
-            const P = this.tgt, d = P.pos.distanceTo(this.pos);
-            if (d > 15000) this.flyToward(base.clone().add(new T.Vector3(0, 5000, 0)), 230, dt);
-            else this.flyToward(P.pos.clone().addScaledVector(P.vel || new T.Vector3(), Math.min(2, d / 800)), 230, dt);
-            const ang = Math.acos(clamp(P.pos.clone().sub(this.pos).normalize().dot(this.fwd), -1, 1));
-            this.mslT -= dt;
-            if (this.mslT < 0 && d < 9000 && ang < 0.4) { this.mslT = 30; ctx.f.weapons.fireMissile(this, P, P.isPlayer ? 2.4 : 1.8).hostile = true; if (P.isPlayer) ctx.say('Missile launch! Missile launch!', true); else ctx.say(P.callsign + ', missile inbound, defending!', true, 'wing'); }
-            if (d < 700 && ang < 0.07) ctx.f.weapons.fireGun(this, dt);
-          };
+          b.idx = i;
+          W.banditBrain(ctx, b, { patrol: base.clone().add(new T.Vector3(SX(30000), 5500, -10000)), delay: 20 + i * 8, mrm: lvl >= 2 ? 2 : 0, srm: 2 });
         }
         ctx.o1 = ctx.obj('Destroy the bandits (0/' + n + ')', 80);
         if (wingmenFor(ac, lvl)) new W.Wingmen(ctx, wingmenFor(ac, lvl));
@@ -1253,7 +1242,13 @@
     const bomber = ac.role === 'bomber' || ac.role === 'stealth';
     const n = bomber ? 6 : 4;
     const dist = bomber ? 55000 : 30000;
-    return missionBase({
+    const CS = W.Campaign ? W.Campaign.scale() : { sam: 1 };
+    // laid out at generation so the briefing map shows the same picture as the sortie
+    const rtx = W.SEA < 0 ? dist * 0.6 : -dist * 0.6, rtz = -dist * 0.8;
+    const nThreat = clamp(Math.round(Math.min(4, 1 + Math.floor(lvl / 2)) * CS.sam), 1, 5);
+    const plan = { target: new T.Vector3(rtx, 0, rtz), sams: [] };
+    for (let i = 0; i < nThreat; i++) plan.sams.push({ p: new T.Vector3(rtx + rnd(-9000, 9000), 0, rtz + rnd(4000, 12000) * (i % 2 ? 1 : -1)), r: 9000 + lvl * 500 });
+    return missionBase({ plan,
       kind: 'strike', night, name: night ? 'Night precision strike' : (ac.role === 'attack' ? 'Close air support' : 'Strike'),
       brief: (night ? 'Under darkness, destroy ' : 'Destroy ') + n + ' targets at a site ' + Math.round(dist / 1852) + ' NM north-' + (W.SEA < 0 ? 'east' : 'west') + '. Air defences are active' + (ac.role === 'stealth' ? ', but your signature shrinks their radar range' : '') + '. Stay below 360 ft to hide from radar, or stay out of the red rings.',
       tips: ['Bombs: R to select, T to designate, X to release. Guided weapons steer to the designated target.', 'CCIP (amber circle) shows where an unguided bomb will hit.', 'Wingmen: F1 attack my target, F2 engage at will, F3 rejoin (gamepad: right-stick click cycles).'],
@@ -1262,14 +1257,14 @@
         ctx.title = this.name; ctx.mapRange = 50000;
         if (['F117', 'B2', 'F22', 'F35A', 'F35B', 'F35C', 'F35BRN', 'SU57'].includes(ac.id)) ctx.stealthFactor = 0.3;
         const base = ctx.carrier ? ctx.carrier.pos.clone() : new T.Vector3(0, 0, 0);
-        const tx = W.SEA < 0 ? Math.max(base.x + dist * 0.6, 8000) : Math.min(base.x - dist * 0.6, -8000), tz = base.z - dist * 0.8;
+        const tx = base.x + rtx, tz = base.z + rtz;
+        W.Radio.start(ctx, { awacs: true });
         ctx.state.k = 0; ctx.state.n = n;
         for (let i = 0; i < n; i++) ctx.target(pick(['building', 'hangar', 'vehicle', 'truck']), tx + (i % 3) * 180 - 180, tz + Math.floor(i / 3) * 200, { label: 'TGT', health: 60 });
-        const nThreat = Math.min(4, 1 + Math.floor(lvl / 2));
-        for (let i = 0; i < nThreat; i++) ctx.threat(tx + rnd(-9000, 9000), tz + rnd(4000, 12000) * (i % 2 ? 1 : -1), 9000 + lvl * 500);
-        ctx.f.ammo.bombs = Math.max(ac.bombs, n + 2);
-        ctx.f.weaponSel = 'bomb';
-        if (ac.bombs === 0 && ac.guns) ctx.f.weaponSel = 'gun';
+        plan.sams.forEach(sm => ctx.threat(base.x + sm.p.x, base.z + sm.p.z, sm.r));
+        if (!ctx.f.opts.mission.loadout) ctx.f.ammo.bombs = Math.max(ac.bombs, n + 2); else if (ctx.f.ammo.bombs) ctx.f.ammo.bombs = Math.max(ctx.f.ammo.bombs, n + 2);
+        ctx.f.weaponSel = ctx.f.ammo.bombs > 0 ? 'bomb' : ctx.f.weaponSel;
+        if (ctx.f.ammo.bombs === 0 && ac.guns && !ctx.f.ammo.aam) ctx.f.weaponSel = 'gun';
         ctx.o1 = ctx.obj('Destroy ' + n + ' targets (0)', 80);
         if (wingmenFor(ac, lvl) && ac.role !== 'stealth') new W.Wingmen(ctx, wingmenFor(ac, lvl));
         ctx.o2 = ctx.obj(ac.carrier ? 'Recover aboard the ship' : 'Return to base and land', 20);
@@ -1284,7 +1279,7 @@
         if (ctx.time > 3000) ctx.fail('Mission time expired');
       },
       onKill(ctx, t) {
-        if (t.kind === 'sam') { ctx.say('SAM site destroyed.'); ctx.prec(90, 0.5); return; }
+        if (t.kind === 'sam') { ctx.extra.samKills = (ctx.extra.samKills || 0) + 1; ctx.say('SAM site destroyed.'); ctx.prec(90, 0.5); return; }
         const S = ctx.state; S.k++; ctx.objScore += 80 / S.n; ctx.o1.text = 'Destroy ' + S.n + ' targets (' + S.k + ')';
         if (S.k >= S.n) { ctx.o1.done = true; ctx.canEndEarly = true; ctx.say('All targets destroyed. RTB. (' + W.keyName('end') + ' to end now.)'); }
       },

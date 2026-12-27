@@ -150,7 +150,7 @@
             <button class="btn" id="credits">Credits</button>
             <button class="btn ghost" id="quit">Quit</button>
           </div>
-          <p class="foot muted">Version 3.3 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
+          <p class="foot muted">Version 3.4 · Keyboard, mouse, gamepad and flight-stick support · F11 toggles full screen</p>
           <p class="foot muted small">A work of fiction: its nations and services are invented and not affiliated with or endorsed by any real country or armed force.</p>
         </div>`);
       this.on('#cont', () => this.app.open(latest));
@@ -285,11 +285,11 @@
       const pad = this.app.input.device === 'gamepad' || this.app.input.pads().some(p => p.mapping === 'standard');
       const rows = pad ? [
         ['Pitch / roll', 'Left stick'], ['Rudder', 'Right stick'], ['Throttle', 'RT / LT'], ['Gun · weapon', 'A · B'], ['Flaps · gear', 'X · Y'], ['Brakes · hook', 'LB · RB'],
-        ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / countermeasures', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · wingmen command', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu'], ['Look around (cockpit view)', 'Right stick']
+        ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / flares and chaff', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · comms menu (wingmen, radar, fire handle)', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu'], ['Look around (cockpit view)', 'Right stick']
       ] : [
         ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
         ['Gear · flaps · brakes', 'G · F · B'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
-        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Countermeasures', 'L'], ['Wingmen: attack my target · engage · rejoin', 'F1 · F2 · F3'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
+        ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Flares · chaff', 'L · O'], ['Radar on / silent · fire handle', 'I · Y'], ['Comms menu: wingmen orders, AWACS', 'Tab, then 1–0'], ['Wingmen: attack · engage · rejoin · cover', 'F1 · F2 · F3 · F4'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
       ];
       return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
     }
@@ -470,7 +470,7 @@
         <div class="cols"><div class="col-l">${this.profileCard(s)}
           <div class="card"><h3>Service record</h3><p>Missions: <b>${q.missions}</b> · recent average <b>${C().squadAvg(s)}</b></p>
           <p>Medals: ${q.medals.length ? q.medals.map(m => '<span class="tag medal">' + esc(m) + '</span>').join(' ') : '<span class="muted">none yet</span>'}</p></div>
-          ${this.logCard(s)}</div>
+          ${this.theatreCard(s)}${this.logCard(s)}</div>
         <div class="col-r"><div class="card"><div class="pv" id="pv"></div><h3>${esc(a.name)}</h3><p class="muted small">${esc(ROLE_TXT[a.role])} ${statusBadge(a)}</p></div>
           <div class="card"><h3>Mission board</h3>${q.board.map((m, i) => '<div class="mission"><div class="grow"><b>' + esc(m.name) + '</b><p class="small">' + esc(m.brief) + '</p></div><button class="btn primary sm" data-m="' + i + '">Brief</button></div>').join('')}</div>
           ${trans.length ? '<div class="card"><h3>Transition opportunity</h3><p class="small">Your record qualifies you to apply for a different airframe.</p><select id="tr">' + trans.map(id => '<option value="' + id + '">' + esc(W.AC[id].name) + '</option>').join('') + '</select> <button class="btn sm" id="trgo">Apply</button></div>' : ''}
@@ -484,17 +484,41 @@
     }
     briefMission(s, entry) {
       const a = W.AC[s.assignment.acId], b = C().branch(s);
+      W.CAMPAIGN = W.Campaign.ensure(s); const loId = W.defaultLoadoutId(a, entry.kind);
+      const los = W.loadoutsFor(a, entry.kind);
       const m = W.makeMission(entry.kind, a, entry.lvl);
       const start = W.resolveStart(m, a, b);
       this.show(`
         <div class="brief"><p class="muted">${esc(s.assignment.squadron)} · ${esc(a.name)}</p><h2>${esc(m.name)}</h2>
         <div class="cols"><div class="col-l"><div class="card"><h3>Mission</h3><p>${esc(m.brief)}</p><ul>${m.tips.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>
-          <p class="muted small">Departure: ${start === 'cat' ? 'catapult from ' + esc(b.carrier.name) : start === 'deckRun' ? 'ski-jump from ' + esc(b.carrier.name) : esc(s.assignment.base) + ', runway 36'}${m.night ? ' · night' : ''}</p></div>${this.keyCard()}</div>
-        <div class="col-r"><div class="card"><div class="pv" id="pv"></div><p><b>${esc(a.name)}</b></p><p class="small muted">Weapons: ${a.guns ? 'gun · ' : ''}${a.aam ? a.aam + ' AAM · ' : ''}${a.bombs ? a.bombs + (a.guided ? ' guided' : '') + ' bombs' : ''}${!a.guns && !a.aam && !a.bombs ? 'none' : ''}</p></div></div></div>
+          <p class="muted small">Departure: ${start === 'cat' ? 'catapult from ' + esc(b.carrier.name) : start === 'deckRun' ? 'ski-jump from ' + esc(b.carrier.name) : esc(s.assignment.base) + ', runway 36'}${m.night ? ' · night' : ''}</p></div>
+          ${m.plan ? '<div class="card"><h3>Briefing map</h3><canvas id="bmap" width="520" height="340" style="width:100%;border-radius:6px"></canvas><p class="small muted">Red rings: SAM coverage. Dashed line: planned route.</p></div>' : ''}
+          ${this.keyCard()}</div>
+        <div class="col-r"><div class="card"><div class="pv" id="pv"></div><p><b>${esc(a.name)}</b></p><p class="small muted">Weapons: ${a.guns ? 'gun · ' : ''}${a.aam ? a.aam + ' AAM · ' : ''}${a.bombs ? a.bombs + (a.guided ? ' guided' : '') + ' bombs' : ''}${!a.guns && !a.aam && !a.bombs ? 'none' : ''}</p></div>
+          ${los.length ? '<div class="card"><h3>Loadout</h3><select id="lo">' + los.map(l => '<option value="' + l.id + '"' + (l.id === loId ? ' selected' : '') + '>' + esc(l.name) + '</option>').join('') + '</select>' + (W.canCarryTanks(a) ? '<label class="chk"><input type="checkbox" id="tanks"> External fuel tanks</label>' : '') + '<p class="small" id="lodesc"></p></div>' : ''}
+          <div class="card"><h3>Flight model</h3><select id="fmb"><option value="arcade">Arcade</option><option value="sim">Full simulation</option></select><p class="small muted">Full simulation adds G-LOC, wing drop in the stall and full damage effects.</p></div>
+          ${this.theatreCard(s)}</div></div>
         <div class="row"><button class="btn ghost" id="back">Back</button><button class="btn primary big" id="fly">Fly the mission</button></div></div>`);
       this.preview('#pv', a);
       this.on('#back', () => this.squadronHub(s));
-      this.on('#fly', () => { m.start = start; this.app.flyMission(s, entry, m); });
+      const rd = () => {
+        const sel = this.root.querySelector('#lo'); if (!sel) { m.loadout = null; return; }
+        const tk = this.root.querySelector('#tanks');
+        const l = m.loadout = W.buildLoadout(a, entry.kind, sel.value, tk && tk.checked);
+        const st = [l.srm ? l.srm + ' IR missiles' : '', l.mrm ? l.mrm + ' radar missiles' : '', l.bombs ? l.bombs + (a.guided ? ' guided' : '') + ' bombs' : '', l.tanks ? '2 fuel tanks' : ''].filter(Boolean).join(', ');
+        this.root.querySelector('#lodesc').textContent = (l.desc || '') + ' ' + st + '. Weight +' + Math.round((l.massK - 1) * 100) + '%, drag +' + Math.round(l.dragK * 100) + '%, radar signature ' + (l.rcs > 1.3 ? 'large' : l.rcs > 1.1 ? 'medium' : 'small') + (l.tanks ? ', fuel 135%' : '') + '.';
+      };
+      rd();
+      ['#lo', '#tanks'].forEach(q => { const e = this.root.querySelector(q); if (e) e.addEventListener('change', rd); });
+      const fmb = this.root.querySelector('#fmb'); fmb.value = this.app.settings.flightModel === 'sim' ? 'sim' : 'arcade';
+      fmb.addEventListener('change', () => { this.app.settings.flightModel = fmb.value; W.Saves.saveSettings(this.app.settings); });
+      if (m.plan) { try { W.drawPlanMap(this.root.querySelector('#bmap'), m, start); } catch (e) { console.error(e); } }
+      this.on('#fly', () => { m.start = start; rd(); this.app.flyMission(s, entry, m); });
+    }
+    theatreCard(s) {
+      const c = W.Campaign && W.Campaign.ensure(s); if (!c) return '';
+      const bar = (lbl, v) => '<div class="small">' + lbl + ' <span style="display:inline-block;width:120px;height:8px;background:#233;border-radius:4px;vertical-align:middle;margin-left:6px"><span style="display:block;height:8px;width:' + Math.round(Math.min(100, Math.max(0, v))) + '%;background:' + (v > 70 ? '#ff6a5a' : v > 40 ? '#ffc04d' : '#7dff9a') + ';border-radius:4px"></span></span> ' + Math.round(v) + '</div>';
+      return '<div class="card"><h3>Theatre: Operation ' + esc(c.op) + '</h3><p class="small muted">Day ' + c.day + (c.phase > 1 ? ' · phase ' + c.phase : '') + (c.intel ? ' · fresh intelligence' : '') + '</p>' + bar('Enemy air', c.air) + bar('Air defences', c.sam) + bar('Ground forces', c.ground) + '<p class="small">' + esc(W.Campaign.frontText(c)) + '</p></div>';
     }
 
     credits() {
@@ -529,7 +553,7 @@
     }
     envSelects(o) {
       return '<label>Time of day <select id="e-tod"><option value="auto">Random</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>' +
-        '<label>Weather <select id="e-wx"><option value="auto">Random</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option></select></label>';
+        '<label>Weather <select id="e-wx"><option value="auto">Random</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option></select></label>';
     }
     freeRoam() {
       const F = this.freeSel = this.freeSel || { ac: 'T6A', nation: 'US', start: 'runway', tod: 'auto', wx: 'auto' };
@@ -563,7 +587,7 @@
     devMode() {
       const D = this.devSel = this.devSel || { ac: 'F22', nation: 'US', mission: 'S:FAM1', lvl: 3, tod: 'auto', wx: 'auto' };
       const opts = '<optgroup label="Training syllabus">' + W.SYLLABUS.map(x => '<option value="S:' + x.id + '">' + esc(x.name) + (x.branch ? ' (' + x.branch + ')' : '') + '</option>').join('') + '</optgroup>' +
-        '<optgroup label="Operational missions">' + Object.keys(W.MISSION_GEN).concat(['strikeNight']).map(k => '<option value="G:' + k + '">' + esc({ cap: 'Combat air patrol', strike: 'Strike', strikeNight: 'Night strike', recon: 'Reconnaissance', tanker: 'Tanker support', airdrop: 'Airdrop', orbit: 'Surveillance orbit', asw: 'Anti-submarine patrol', logistics: 'Logistics flight', instructor: 'Instructor sortie' }[k] || k) + '</option>').join('') + '</optgroup>';
+        '<optgroup label="Operational missions">' + Object.keys(W.MISSION_GEN).concat(['strikeNight']).map(k => '<option value="G:' + k + '">' + esc({ cap: 'Combat air patrol', strike: 'Strike', strikeNight: 'Night strike', recon: 'Reconnaissance', tanker: 'Tanker support', airdrop: 'Airdrop', orbit: 'Surveillance orbit', asw: 'Anti-submarine patrol', logistics: 'Logistics flight', instructor: 'Instructor sortie', deep: 'Deep strike', sead: 'SEAD' }[k] || k) + '</option>').join('') + '</optgroup>';
       this.show(`
         <div class="brief"><p class="muted">Testing · results are not saved</p><h2>Developer mode</h2>
         <div class="cols"><div class="col-l"><div class="card form">
@@ -590,8 +614,10 @@
           if (m.branch) b = n.branches[m.branch] || b;
           if (m.carrier && !(b.carrier && ac.carrier)) { W.toast('This exercise needs a carrier aircraft and a navy with a carrier'); return; }
         } else {
+          W.CAMPAIGN = null;
           m = W.makeMission(D.mission.slice(2), ac, D.lvl);
           m.start = W.resolveStart(m, ac, b);
+          { const k = D.mission.slice(2), id = W.defaultLoadoutId(ac, k); if (id) m.loadout = W.buildLoadout(ac, k, id); }
         }
         const title = m.name;
         this.hide();
@@ -613,12 +639,16 @@
             <h3>Game</h3>
             <label>Master volume <input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></label>
             <label class="chk"><input type="checkbox" id="voice" ${S.voice ? 'checked' : ''}> Instructor voice (text-to-speech)</label>
+            <label class="chk"><input type="checkbox" id="warnvoice" ${S.warnVoice !== false ? 'checked' : ''}> Warning voice ("pull up", "missile")</label>
+            <label class="chk"><input type="checkbox" id="chatter" ${S.chatter !== false ? 'checked' : ''}> Background radio chatter</label>
+            <label>Flight model <select id="fm"><option value="arcade">Arcade: g limiter, forgiving stalls, lighter damage</option><option value="sim">Full simulation: G-LOC, wing drop, full damage effects</option></select></label>
+            <label class="chk"><input type="checkbox" id="gloc" ${S.gloc !== false ? 'checked' : ''}> Blackout, redout and G-LOC (full simulation)</label>
             <label>Graphics quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
             <label>Resolution <select id="resmode"><option value="auto">Auto (holds the frame rate)</option><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="55">55%</option></select></label>
             <label><input type="checkbox" id="showfps"> Show frame rate</label>
             <label>Crepuscular rays <select id="godrays"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>
             <label>Time of day <select id="tod"><option value="auto">Varies by sortie</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon">Afternoon</option><option value="dusk">Dusk</option></select></label>
-            <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option></select></label>
+            <label>Weather <select id="wx"><option value="auto">Varies by sortie</option><option value="clear">Clear</option><option value="hazy">Hazy</option><option value="humid">Humid</option><option value="cloudy">Broken cloud</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option></select></label>
             <p class="small muted">In flight: comma and full stop move the clock by 30 minutes, U changes the weather.</p>
             <label class="chk"><input type="checkbox" id="pitview"> First person inside the modelled cockpit (where the aircraft has one)</label>
             <label class="chk"><input type="checkbox" id="atc"> Air traffic control on the radio</label>
@@ -650,12 +680,13 @@
         </div>
         <div class="row"><button class="btn primary" id="save">Save and go back</button></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
+      r.querySelector('#quality').value = S.quality; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
       const id = setInterval(() => { const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
       this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {
         clearInterval(id);
+        S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
         S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
