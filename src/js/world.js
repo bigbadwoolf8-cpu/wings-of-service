@@ -314,7 +314,7 @@ void main() {
       // shadows follow the player's aircraft
       this.sun.castShadow = o.quality !== 'low';
       const sm = o.quality === 'high' ? 2048 : 1024;
-      this.sun.shadow.mapSize.set(sm, sm); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.4;
+      this.sun.shadow.mapSize.set(sm, sm); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.4; this.sun.shadow.radius = 3; this.sun.shadow.blurSamples = 12;
       s.add(this.sun.target);
       this.effects = [];
       this.objects = [];
@@ -517,7 +517,10 @@ void main() {
       }
       if (this.cityLights) this.cityLights.update(camPos, dt);
       if (plane && this.sun.castShadow) {
-        const L = plane.model.userData.length || 15, ext = Math.max(40, L * 1.6);
+        // soft directional shadows: tight around the aircraft in flight, wider near the ground so
+        // hangars, ships, vehicles and parked aircraft cast them too
+        const L = plane.model.userData.length || 15, agl = plane.pos.y - this.groundHeight(plane.pos.x, plane.pos.z);
+        const ext = Math.round(Math.max(40, L * 1.6) * (agl < 300 ? 4 : 1) / 10) * 10;
         this.sun.position.copy(plane.pos).addScaledVector(W.ATM.U.uSunDir.value, 600); this.sun.target.position.copy(plane.pos);
         const c = this.sun.shadow.camera; if (c.right !== ext) { c.left = -ext; c.right = ext; c.top = ext; c.bottom = -ext; c.near = 10; c.far = 1400; c.updateProjectionMatrix(); }
       }

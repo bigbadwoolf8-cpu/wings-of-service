@@ -17,10 +17,24 @@
     const hdr = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + L)));
     let off = 8 + L; off += (16 - off % 16) % 16;
     const take = n => { const a = u8.slice(off, off + n); off += n; off += (16 - n % 16) % 16; return a; };
-    const decodeH = (bytes, n) => { const v = new Uint16Array(bytes.buffer, 0, n * n), f = new Float32Array(n * n); for (let i = 0; i < f.length; i++) f[i] = v[i] * hdr.hScale - hdr.hOffset; return f; };
+    // 'delta2': heights stored as differences along each row, info maps as separate channels with
+    // row differences; both compress far better (the file is about 30% smaller)
+    const D = hdr.enc === 'delta2';
+    const decodeH = (bytes, n) => {
+      const v = new Uint16Array(bytes.buffer, 0, n * n), f = new Float32Array(n * n);
+      if (D) for (let y = 0; y < n; y++) { let acc = 0; for (let x = 0, i = y * n; x < n; x++, i++) { acc = (acc + v[i]) & 0xffff; f[i] = acc * hdr.hScale - hdr.hOffset; } }
+      else for (let i = 0; i < f.length; i++) f[i] = v[i] * hdr.hScale - hdr.hOffset;
+      return f;
+    };
+    const decodeI = (bytes, n) => {
+      if (!D) return bytes;
+      const out = new Uint8Array(n * n * 4), N = n * n;
+      for (let c = 0; c < 4; c++) for (let y = 0; y < n; y++) { let acc = 0; const b = c * N + y * n; for (let x = 0; x < n; x++) { acc = (acc + bytes[b + x]) & 255; out[(y * n + x) * 4 + c] = acc; } }
+      return out;
+    };
     const C = hdr.cont, R = hdr.region;
-    TD.cont = Object.assign({}, C, { h: decodeH(take(C.n * C.n * 2), C.n) }); TD.cont.info = take(C.n * C.n * 4);
-    TD.region = Object.assign({}, R, { h: decodeH(take(R.n * R.n * 2), R.n) }); TD.region.info = take(R.n * R.n * 4);
+    TD.cont = Object.assign({}, C, { h: decodeH(take(C.n * C.n * 2), C.n) }); TD.cont.info = decodeI(take(C.n * C.n * 4), C.n);
+    TD.region = Object.assign({}, R, { h: decodeH(take(R.n * R.n * 2), R.n) }); TD.region.info = decodeI(take(R.n * R.n * 4), R.n);
     TD.detail = take(hdr.detail.n * hdr.detail.n * 4); TD.detailN = hdr.detail.n;
     TD.materials = take(hdr.material.n * hdr.material.n * 4 * 4); TD.matN = hdr.material.n;
     if (hdr.order.indexOf('contAO') >= 0) { TD.cont.ao = take(C.n * C.n); TD.region.ao = take(R.n * R.n); }
@@ -202,6 +216,7 @@ uniform sampler2D tGrass; uniform sampler2D tRock; uniform sampler2D tSand; unif
 uniform vec4 uRegion; uniform vec4 uCont; uniform vec4 uInner;
 uniform vec3 uSkyIrr; uniform vec3 uGroundIrr; uniform vec3 uHorizon; uniform vec3 uZenith; uniform float uTime;
 uniform vec4 uWind; uniform vec4 uShip; uniform vec4 uShip2;
+uniform sampler2D tRefl; uniform mat4 uReflVP; uniform float uReflOn; uniform float uReflPass; uniform float uWet;
 varying vec3 vW; varying vec3 vT; varying vec3 vS; varying float vH;
 float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -219,6 +234,7 @@ void main() {
   #include <logdepthbuf_fragment>
   vec2 p = vW.xz;
   if (p.x > uInner.x && p.y > uInner.y && p.x < uInner.z && p.y < uInner.w) discard;
+  if (uReflPass > 0.5 && vH < 0.5) discard;
   float dist = length(vW - cameraPosition);
   // ---- baked info: normal, sediment, flow
   vec2 rr = (p - uRegion.xy) / uRegion.z;
@@ -253,22 +269,49 @@ void main() {
     // and the wake of a ship
     float depth = -vH;
     float fadeW = 1.0 - smoothT(3000.0, 40000.0, dist);
-    vec2 wg = vec2(0.0); float crest = 0.0;
-    for (int i = 0; i < 4; i++) {
+    // Gerstner waves: sharp crests and wide troughs; the Jacobian of the horizontal displacement
+    // drops towards zero where a crest folds over, which is where foam breaks
+    vec2 wg = vec2(0.0); float crest = 0.0; float jxx = 1.0, jzz = 1.0, jxz = 0.0;
+    for (int i = 0; i < 6; i++) {
       float fi = float(i);
-      vec2 dir = vec2(cos(uWind.z + fi * 0.55 - 0.8), sin(uWind.z + fi * 0.55 - 0.8));
-      float lambda = 70.0 / (1.0 + fi * 0.9), k = 6.2831853 / lambda, amp = (0.18 + uWind.w * 0.08) / (1.0 + fi * 0.7);
-      float ph = dot(p, dir) * k - uTime * sqrt(9.81 * k);
-      wg += dir * (amp * k * cos(ph)); crest += sin(ph) * amp;
+      vec2 dir = vec2(cos(uWind.z + (fi - 2.5) * 0.42), sin(uWind.z + (fi - 2.5) * 0.42));
+      float lambda = 110.0 / (1.0 + fi * 0.75), k = 6.2831853 / lambda, amp = (0.12 + uWind.w * 0.45) / (1.0 + fi * 0.75);
+      float Q = 0.75 / (k * amp * 6.0);
+      float ph = dot(p, dir) * k - uTime * sqrt(9.81 * k) + fi * 1.7;
+      float c = cos(ph), sn = sin(ph), wa = k * amp;
+      wg += dir * (wa * c); crest += sn * amp;
+      jxx -= Q * wa * dir.x * dir.x * sn; jzz -= Q * wa * dir.y * dir.y * sn; jxz -= Q * wa * dir.x * dir.y * sn;
     }
+    float jac = jxx * jzz - jxz * jxz;
     wg *= fadeW;
     vec2 wuv = p * 0.03 + vec2(uTime * 0.02, uTime * 0.013);
     wg += 0.5 * ((texture2D(tDetail, wuv / 4.0).yz * 2.0 - 1.0) + 0.6 * (texture2D(tDetail, p * 0.11 / 4.0 - vec2(uTime * 0.03, -uTime * 0.021)).yz * 2.0 - 1.0)) * 0.09 * (1.0 - smoothT(1500.0, 20000.0, dist));
     vec3 wn = normalize(vec3(-wg.x, 1.0, -wg.y));
-    vec3 deep = vec3(0.004, 0.016, 0.03), shallow = vec3(0.02, 0.085, 0.085);
-    vec3 base = mix(shallow, deep, smoothT(0.0, 25.0, depth));
+    // light absorbed on the way down to the seabed and back: red goes first, then green
+    vec3 deep = vec3(0.004, 0.016, 0.03);
+    vec3 absorb = vec3(0.42, 0.075, 0.05);
+    float path = depth * (1.0 + 1.0 / max(V.y, 0.12));
+    vec3 trW = exp(-absorb * path);
+    vec3 sandC = vec3(0.62, 0.55, 0.4);
+    // caustics: sunlight focused by the waves into a moving web on the sea floor
+    float caus = 0.0;
+    if (depth < 18.0 && dist < 4000.0) {
+      vec2 cq = p * 0.16;
+      float c1 = texture2D(tDetail, cq / 4.0 + vec2(uTime * 0.021, uTime * 0.013)).a, c2 = texture2D(tDetail, cq / 3.3 - vec2(uTime * 0.017, -uTime * 0.019)).a;
+      caus = pow(max(1.0 - abs(c1 - c2) * 4.0, 0.0), 5.0) * 2.2 * exp(-depth * 0.12) * (1.0 - smoothT(1500.0, 4000.0, dist));
+    }
+    vec3 base = sandC * trW * (0.16 + caus * 0.12) + mix(vec3(0.012, 0.05, 0.05), deep, smoothT(2.0, 30.0, depth)) * (1.0 - trW);
     vec3 R = reflect(-V, wn); R.y = abs(R.y);
     vec3 skyc = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.45));
+    // planar reflection of the land, ships and aircraft above the water, rippled by the waves
+    if (uReflOn > 0.5 && dist < 25000.0) {
+      vec4 rc = uReflVP * vec4(vW.x, 0.0, vW.z, 1.0);
+      vec2 ruv = rc.xy / rc.w * 0.5 + 0.5 + wn.xz * 0.035 * (1.0 - smoothT(500.0, 8000.0, dist));
+      if (rc.w > 0.0 && ruv.x > 0.0 && ruv.y > 0.0 && ruv.x < 1.0 && ruv.y < 1.0) {
+        vec4 rf = texture2D(tRefl, ruv);
+        skyc = mix(skyc, rf.rgb, rf.a * (1.0 - smoothT(12000.0, 25000.0, dist)));
+      }
+    }
     float fr = 0.02 + 0.98 * pow(1.0 - max(dot(wn, V), 0.0), 5.0);
     float rough = mix(900.0, 90.0, smoothT(500.0, 25000.0, dist));
     float rl = max(dot(R, L), 0.0);
@@ -281,6 +324,8 @@ void main() {
     // whitecaps on windy days
     float capN = texture2D(tDetail, p / 37.0 / 512.0 + uTime * 0.002).a;
     foam = max(foam, smoothT(0.25, 0.45, crest) * smoothT(0.62, 0.8, capN) * uWind.w * 0.8 * fadeW);
+    // Jacobian foam on folding crests, streaked by small-scale noise
+    foam = max(foam, smoothT(0.42, 0.12, jac) * smoothT(0.45, 0.8, capN) * fadeW * uWind.w * uWind.w * 0.9);
     // ship wake: turbulent centre trail, Kelvin wave arms and a bow wave
     if (uShip2.w > 0.5) {
       vec2 rel = p - uShip.xy; vec2 sd = uShip.zw;
@@ -366,6 +411,14 @@ void main() {
     col = alb / 3.14159 * (sunL * NL * shd * mix(0.75, 1.0, ao) + amb);
     float specS = pow(max(dot(reflect(-V, n), L), 0.0), 40.0) * bwt.w * 0.3; // snow glint
     col += sunL * specS * 0.05;
+    if (uWet > 0.0) {
+      col *= 1.0 - 0.38 * uWet * (1.0 - bwt.w);
+      float flat0 = 1.0 - smoothT(0.01, 0.05, slope);
+      float puddle = smoothT(0.55, 0.7, texture2D(tDetail, p / 31.0 / 512.0).a + flow * 0.25) * flat0 * uWet * (1.0 - smoothT(2000.0, 6000.0, dist));
+      float frW = 0.02 + 0.98 * pow(1.0 - max(V.y, 0.0), 5.0);
+      vec3 skyW = mix(uHorizon, uZenith, 0.25);
+      col = mix(col, col * 0.4 + skyW * frW, max(puddle, uWet * 0.25 * frW * flat0));
+    }
     if (river > 0.0) {
       vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
       float fr = 0.02 + 0.98 * pow(1.0 - max(V.y, 0.0), 5.0);
@@ -426,6 +479,7 @@ void main() {
         tGrass: { value: tx.mats[0] }, tRock: { value: tx.mats[1] }, tSand: { value: tx.mats[2] }, tSnow: { value: tx.mats[3] },
         uRegion: { value: new T.Vector4(Rg.ox, Rg.oz, Rg.cell, Rg.n) }, uCont: { value: new T.Vector4(C.ox, C.oz, C.cell, C.n) }, uM: { value: M },
         uWind: { value: new T.Vector4(0, 0, 0.6, 0.3) }, uShip: { value: new T.Vector4(0, 0, 0, -1) }, uShip2: { value: new T.Vector4(0, 0, 0, 0) },
+        tRefl: { value: null }, uReflVP: { value: new T.Matrix4() }, uReflOn: { value: 0 }, uReflPass: { value: 0 }, uWet: { value: 0 },
       };
       this.levels = [];
       for (let l = 0; l < n; l++) {

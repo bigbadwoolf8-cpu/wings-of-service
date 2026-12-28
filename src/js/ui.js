@@ -152,7 +152,7 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
-      const ver = 'Version 3.4.2';
+      const ver = 'Version 3.5';
       let pilot = '';
       if (latest) {
         const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
@@ -662,7 +662,7 @@
       const tab = this.setTab || 'flight';
       this.bg = 'brief';
       this.show(`
-        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.4.2</div></div>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.5</div></div>
         <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
 
         <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>
@@ -709,10 +709,15 @@
             <label>Resolution <select id="resmode" data-noseg><option value="auto">Auto (holds the frame rate)</option><option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="55">55%</option></select></label>
             <label>Crepuscular rays <select id="godrays"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>
             <label>Field of view <input type="range" id="fov" min="50" max="90" step="1" value="${S.fov}"></label>
+            <label>Volumetric clouds <select id="vclouds"><option value="auto">With High</option><option value="on">On</option><option value="off">Off</option></select></label>
+            <label class="chk">Bloom on bright lights and fire <input type="checkbox" id="bloom" ${S.bloom !== false ? 'checked' : ''}></label>
+            <label class="chk">Motion blur at high speed <input type="checkbox" id="mblur" ${S.motionBlur !== false ? 'checked' : ''}></label>
+            <label class="chk">Sea reflections (High only) <input type="checkbox" id="refl" ${S.reflections !== false ? 'checked' : ''}></label>
+            <label class="chk">Valley mist and height fog <input type="checkbox" id="fogc" ${S.fog !== false ? 'checked' : ''}></label>
             <label class="chk">Show frame rate <input type="checkbox" id="showfps"></label>
             <label>Full screen <button class="btn" id="fs">Toggle (F11)</button></label>
           </div></div>
-        </div><div class="card"><h3>Tip</h3><p class="small">On a laptop without a separate graphics card, Medium quality with Auto resolution keeps the frame rate steady. High adds terrain shadows and more detail at range.</p></div></div></div>
+        </div><div class="card"><h3>Tip</h3><p class="small">On a laptop without a separate graphics card, Medium quality with Auto resolution keeps the frame rate steady. High adds volumetric clouds, sea reflections, terrain shadows and more detail at range. Volumetric clouds cost the most; turn them off first if the frame rate drops.</p></div></div></div>
 
         <div class="tabpane" data-pane="audio"><h2 style="color:var(--gold)">Audio</h2><div class="setgrid"><div>
           <div class="card sec"><h3>Sound &amp; radio</h3><div class="form">
@@ -737,7 +742,7 @@
 
         <div class="setfoot"><button class="btn" id="defaults">Default settings</button><div class="row" style="margin:0"><button class="btn" id="cancel">Cancel / discard</button><button class="btn primary" id="save">Apply &amp; save changes</button></div></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
+      r.querySelector('#quality').value = S.quality; r.querySelector('#vclouds').value = S.volClouds || 'auto'; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
       const panes = () => { const t = this.setTab || 'flight'; r.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.dataset.pane === t)); r.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); };
       r.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { this.setTab = b.dataset.tab; panes(); }));
       panes();
@@ -758,6 +763,7 @@
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {
         clearInterval(id);
+        S.volClouds = r.querySelector('#vclouds').value; S.bloom = r.querySelector('#bloom').checked; S.motionBlur = r.querySelector('#mblur').checked; S.reflections = r.querySelector('#refl').checked; S.fog = r.querySelector('#fogc').checked;
         S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
         S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseCapture = r.querySelector('#mcap').checked; S.invertLook = r.querySelector('#invlook').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;

@@ -86,6 +86,7 @@
       opts.mission.setup(ctx, opts.params || {});
       if (lo.fuel !== 1) this.plane.fuel = Math.min(this.plane.fuel * lo.fuel, lo.fuel);
       W.Combat.start(this);
+      W.GFX.start(this);
       ['onTouchdown', 'onKill', 'onLiftoff', 'onLeftDeck', 'onLaunched', 'onSimHit', 'onPlayerHit', 'onBomb'].forEach(k => {
         if (typeof opts.mission[k] === 'function') ctx[k] = (...a) => opts.mission[k](ctx, ...a);
       });
@@ -151,7 +152,7 @@
       const sigma = Math.exp(-alt / 8500), vs = P.ac.vs * (1 - 0.22 * P.flaps);
       return Math.min(P.alphaStall * 0.9, P.alphaStall * Math.pow(vs / V, 2) / sigma) * 180 / Math.PI;
     }
-    snapCamera() { this.updateCamera(1, true); }
+    snapCamera() { if (this.post) this.post.cut(); this.updateCamera(1, true); }
     updateCamera(dt, snap) {
       const P = this.plane, cam = this.camera, L = P.model.userData.length || 15;
       const ud = P.model.userData, S = this.settings || {};
@@ -310,7 +311,17 @@
       this.hud.draw(this, dt);
     }
 
-    draw() { this.camera.updateMatrixWorld(); this.post.render(this.world.scene, this.camera, this.world.atm, this.settings.godRays || 'low'); }
+    draw() {
+      this.camera.updateMatrixWorld();
+      const S = this.settings, q = S.quality, O = this.post.opts, P = this.plane;
+      O.clouds = S.volClouds === 'on' || (S.volClouds !== 'off' && q === 'high'); O.cloudSteps = q === 'high' ? 56 : 40;
+      O.bloom = q !== 'low' && S.bloom !== false; O.motionBlur = q !== 'low' && S.motionBlur !== false; O.fog = S.fog !== false;
+      let motion = 0;
+      if (P && !P.onGround && this.camMode !== 2) { const agl = P.pos.y - this.world.groundHeight(P.pos.x, P.pos.z); motion = W.clamp((P.V - 110) / 260, 0, 1) * (0.6 + 0.4 * (1 - W.clamp(agl / 600, 0, 1))) * 0.9; }
+      const now = performance.now(); this._gfxDt = this._gfxLast ? (now - this._gfxLast) / 1000 : 1 / 60; this._gfxLast = now;
+      if (W.GFX) W.GFX.beforeRender(this);
+      this.post.render(this.world.scene, this.camera, this.world.atm, S.godRays || 'low', this.world, motion);
+    }
     playerTarget() {
       const P = this.plane;
       return { alive: !P.crashed, pos: P.pos, radius: (P.model.userData.length || 15) * 0.45, isPlayer: true, vel: P.vel, self: P };
@@ -440,6 +451,7 @@
       if (t.health <= 0 && t.alive) {
         t.alive = false;
         this.world.explosion(t.pos.clone(), t.ground ? 1.2 : 1.5); W.audio.boom();
+        try { W.fracture(this.world, t.model || t.mesh); } catch (e) { console.error(e); }
         if (t.model) t.model.visible = false; if (t.mesh) t.mesh.visible = false;
         if (t.marker) t.marker.hidden = true;
         if (t.friendly) { if (this.ctx.onWingmanLost) this.ctx.onWingmanLost(t); return; }
@@ -549,7 +561,7 @@
     }
     stop(result) {
       if (this.atc) { this.atc.dispose(); this.atc = null; }
-      W.Combat.stop(this); if (this.ctx && this.ctx.battle) this.ctx.battle.dispose();
+      W.Combat.stop(this); W.GFX.stop(this); if (this.ctx && this.ctx.battle) this.ctx.battle.dispose();
       { const el = document.getElementById('cloudfog'); if (el) el.style.opacity = 0; }
       this.running = false; this.paused = false;
       this.app.input.active = false; this.app.input.release(); this.app.input.onLockLost = null;

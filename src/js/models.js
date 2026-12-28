@@ -700,7 +700,7 @@
     const g = new T.Group();
     const Lc = cfg.length, B = cfg.beam;
     const hull = new T.Mesh(new T.BoxGeometry(B * 0.55, 18, Lc * 0.96), mat(0x5b6670)); hull.position.y = 9 - 4; g.add(hull);
-    const bowShape = new T.Mesh(new T.ConeGeometry(B * 0.28, 30, 4), mat(0x4e5961)); bowShape.rotation.x = -Math.PI / 2; bowShape.rotation.y = Math.PI / 4; bowShape.scale.set(1, 0.6, 1); bowShape.position.set(0, 8, -Lc / 2 - 8); g.add(bowShape);
+    const bowShape = new T.Mesh(new T.ConeGeometry(B * 0.28, 30, 4), mat(0x4e5961)); bowShape.rotation.x = -Math.PI / 2; bowShape.rotation.y = Math.PI / 4; bowShape.scale.set(0.45, 1, 0.45); bowShape.position.set(0, 8, -Lc / 2 - 8); g.add(bowShape);
     const deck = new T.Mesh(new T.BoxGeometry(B, 1.2, Lc), mat(0x4a4e53)); deck.position.y = 17.4; g.add(deck);
     // island
     const isl = new T.Mesh(new T.BoxGeometry(9, 18, 30), mat(0x6b757d)); isl.position.set(B / 2 - 7, 27, cfg.type === 'stovl' ? -40 : 30); g.add(isl);
