@@ -16,28 +16,28 @@
     PC7: { nose: '-x', len: 9.78, ids: ['PC7']  , pit: 1, eyeAt: [0, 0.85, -1.0] },
     T45: { nose: '-x', len: 11.99, ids: ['T45', 'T45I'] , pit: 1 },
     T38: { nose: '-x', len: 14.14, ids: ['T38', 'T38I'] , noz: [[0.25,-0.11,7.0,0.22],[-0.25,-0.11,7.0,0.22]] , pit: 1 },
-    YAK130: { nose: '+z', len: 11.49, ids: ['YAK130', 'YAK130I', 'YAK130N'] , gen: [0, -0.02, -3.3] },
-    F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  , gen: [0, 0.3, -3.55] },
-    FA18: { nose: '+x', len: 18.31, ids: ['FA18E', 'EA18G'] , noz: [[0.6,-0.78,8.3,0.45],[-0.6,-0.78,8.3,0.45]]  , pit: 1 },
-    F35: { nose: '+z', len: 15.6, ids: ['F35A', 'F35B', 'F35C', 'F35BRN'] , noz: [[0,0,7.3,0.6]] , gen: [0, 0.42, -4.3] },
-    SU30: { nose: '+x', len: 21.9, ids: ['SU30MKI', 'SU30SM', 'SU30SMN'] , noz: [[1.37,-1.2,9.7,0.55],[-1.37,-1.2,9.7,0.55]]  },
-    SU35: { nose: '+x', len: 21.9, ids: ['SU35S', 'SU33'] , noz: [[1.18,-0.45,9.0,0.55],[-1.18,-0.45,9.0,0.55]]  },
-    RAFALE: { nose: '-x', len: 15.27, ids: ['RAFALE', 'RAFALEM'] , noz: [[0.51,-1.0,6.6,0.4],[-0.51,-1.0,6.6,0.4]]  },
+    YAK130: { nose: '+z', len: 11.49, ids: ['YAK130', 'YAK130I', 'YAK130N'] , gen: [0, -0.02, -3.3], pg: { nose: 0.24, main: 0.6, half: 1.25 } },
+    F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  , gen: [0, 0.3, -3.55], pg: { nose: 0.29, main: 0.57, half: 1.18 } },
+    FA18: { nose: '+x', len: 18.31, ids: ['FA18E', 'EA18G'] , noz: [[0.6,-0.78,8.3,0.45],[-0.6,-0.78,8.3,0.45]]  , pit: 1, pg: { nose: 0.22, main: 0.6, half: 1.6, twinNose: 1 } },
+    F35: { nose: '+z', len: 15.6, ids: ['F35A', 'F35B', 'F35C', 'F35BRN'] , noz: [[0,0,7.3,0.6]] , gen: [0, 0.42, -4.3], pg: { nose: 0.27, main: 0.6, half: 1.7 } },
+    SU30: { nose: '+x', len: 21.9, ids: ['SU30MKI', 'SU30SM', 'SU30SMN'] , noz: [[1.37,-1.2,9.7,0.55],[-1.37,-1.2,9.7,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } },
+    SU35: { nose: '+x', len: 21.9, ids: ['SU35S', 'SU33'] , noz: [[1.18,-0.45,9.0,0.55],[-1.18,-0.45,9.0,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } },
+    RAFALE: { nose: '-x', len: 15.27, ids: ['RAFALE', 'RAFALEM'] , noz: [[0.51,-1.0,6.6,0.4],[-0.51,-1.0,6.6,0.4]], pg: { nose: 0.24, main: 0.6, half: 1.35, twinNose: 1 } },
     F22: { nose: '-z', len: 18.92, ids: ['F22'] , noz: [[0.62,0,7.8,0.42],[-0.62,0,7.8,0.42]] , pit: 1 },
-    F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]]  },
+    F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]], fold: [{ box: [1.3, 0.3, 4, -0.8, 2.3], minTop: 1.0, hinge: [0.62, -0.52], angle: 0.714 }] },
     MIG29: { nose: '+x', len: 17.37, ids: ['MIG29UPG', 'MIG29K', 'MIG29KR'] , noz: [[0.87,-0.39,7.2,0.46],[-0.87,-0.39,7.2,0.46]]  , pit: 1, eyeAt: [0, 0.86, -3.05] },
     M2000: { nose: '-x', len: 14.36, ids: ['M2000'] , noz: [[0,-0.15,7.3,0.48]]  , pit: 1, eyeAt: [0, 0.55, -2.5] },
     TYPHOON: { nose: '+x', len: 15.96, ids: ['TYPHOON'] , noz: [[0.5,-0.17,7.0,0.33],[-0.5,-0.17,7.0,0.33]]  },
     SR71: { nose: 'pca', hint: [-0.73, 0, -0.68], len: 32.74, ids: ['SR71'] , noz: [[4.45,0,16.0,0.62],[-4.45,0,16.0,0.62]] },
     SU57: { nose: '+z', len: 20.1, ids: ['SU57'] , noz: [[1.42,0.26,8.7,0.52],[-1.42,0.26,8.7,0.52]]  , pit: 1, eyeAt: [0, 1.35, -4.3] },
-    HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'] },
-    JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]] },
+    HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'], pg: { nose: 0.2, main: 0.57, half: 1.73 } },
+    JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]], fold: [{ hx: 0.7, poly: [[-1.98, 0.98], [-2.5, 2.3], [-2.95, 2.3], [-3.3, 1.58], [-2.73, 0.98]], hinge: [1.0, -2.09], angle: -0.8 }] },
     SU25: { nose: '-z', len: 15.53, ids: ['SU25'], gen: [0, 0.6, -4.2] },
     TU160: { nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
-    C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'] },
-    C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9] },
+    C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } },
+    C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } },
     F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] },
-    TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]] },
+    TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
     // KC135: its lettering is modelled into the airframe and cannot be removed; uses the built-in shape
     MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
@@ -217,6 +217,132 @@
     return out;
   }
 
+
+  // A geometry holding only the vertices that the given triangle list uses (bounding boxes and
+  // vertex scans then see only those)
+  function compactGeometry(gm, tris) {
+    const remap = new Map(), order = [];
+    const idx = tris.map(i => { let n = remap.get(i); if (n === undefined) { n = order.length; remap.set(i, n); order.push(i); } return n; });
+    const ng = new T.BufferGeometry();
+    for (const name of Object.keys(gm.attributes)) {
+      // read through the accessors: works for interleaved and quantised (normalised) attributes alike
+      const a = gm.attributes[name], sz = a.itemSize, arr = new Float32Array(order.length * sz), get = [a.getX, a.getY, a.getZ, a.getW];
+      order.forEach((src, k) => { for (let c = 0; c < sz; c++) arr[k * sz + c] = get[c].call(a, src); });
+      ng.setAttribute(name, new T.BufferAttribute(arr, sz));
+    }
+    ng.setIndex(idx);
+    return ng;
+  }
+  // Parts modelled open (canopies, speed brakes): connected pieces that lie wholly inside a box are
+  // cut into their own mesh and turned about a hinge line (parallel to X) to their closed position.
+  // box: [half width, y min, y max, z min, z max]; minTop: the piece must reach above this height.
+  function foldParts(root, f) {
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3();
+    const H = new T.Matrix4().makeTranslation(0, f.hinge[0], f.hinge[1])
+      .multiply(new T.Matrix4().makeRotationX(f.angle)).multiply(new T.Matrix4().makeTranslation(0, -f.hinge[0], -f.hinge[1]));
+    // poly: outline [[z, y], ...] of the open part seen from the side; triangles wholly inside it move
+    const inPoly = (z, y) => { let c = false; const P = f.poly; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [zi, yi] = P[i], [zj, yj] = P[j]; if ((yi > y) !== (yj > y) && z < (zj - zi) * (y - yi) / (yj - yi) + zi) c = !c; } return c; };
+    const inside = f.poly ? (p => Math.abs(p.x) <= f.hx && inPoly(p.z, p.y)) : (p => { const [hx, y0, y1, z0, z1] = f.box; return Math.abs(p.x) <= hx && p.y >= y0 && p.y <= y1 && p.z >= z0 && p.z <= z1; });
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
+    let moved = 0;
+    meshes.forEach(o => {
+      if (f.skipMat && f.skipMat.test((o.material && o.material.name) || '')) return;
+      const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
+      const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      const pos = [], key = new Array(P.count);
+      for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); pos.push(v.clone()); key[k] = Math.round(v.x * 500) + ',' + Math.round(v.y * 500) + ',' + Math.round(v.z * 500); }
+      const id = new Map(), par = [];
+      const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      const node = k => { let n = id.get(k); if (n === undefined) { n = par.length; par.push(n); id.set(k, n); } return n; };
+      const vi = (t, j) => idx ? idx[t * 3 + j] : t * 3 + j;
+      for (let t = 0; t < tri; t++) { const a = node(key[vi(t, 0)]), b = node(key[vi(t, 1)]), c = node(key[vi(t, 2)]); par[find(b)] = find(a); par[find(c)] = find(a); }
+      const ok = new Map(), top = new Map();
+      for (let t = 0; t < tri; t++) {
+        const r = find(node(key[vi(t, 0)]));
+        for (let j = 0; j < 3; j++) { const p = pos[vi(t, j)]; if (!inside(p)) ok.set(r, false); else if (!ok.has(r)) ok.set(r, true); top.set(r, Math.max(top.has(r) ? top.get(r) : -1e9, p.y)); }
+      }
+      const keep = [], fold = [];
+      for (let t = 0; t < tri; t++) {
+        const r = find(node(key[vi(t, 0)]));
+        const mv = f.poly ? (inside(pos[vi(t, 0)]) && inside(pos[vi(t, 1)]) && inside(pos[vi(t, 2)])) : (ok.get(r) && top.get(r) >= f.minTop);
+        (mv ? fold : keep).push(vi(t, 0), vi(t, 1), vi(t, 2));
+      }
+      if (!fold.length) return;
+      const kg = gm.clone(); kg.setIndex(keep); kg.computeBoundingSphere(); o.geometry = kg;
+      const fg = compactGeometry(gm, fold); fg.computeBoundingSphere();
+      const fm = new T.Mesh(fg, o.material); fm.name = 'folded'; fm.castShadow = o.castShadow; fm.receiveShadow = true; fm.renderOrder = o.renderOrder;
+      new T.Matrix4().multiplyMatrices(H, M).decompose(fm.position, fm.quaternion, fm.scale);
+      root.add(fm); moved += fold.length / 3;
+    });
+    return moved;
+  }
+
+  // Models built with the gear retracted get a modelled tricycle gear: oleo legs from the airframe's
+  // lower surface down to the wheels, a nose leg, and for transports tandem wheels each side.
+  let gearMats = null;
+  function gearMaterials() {
+    if (!gearMats) gearMats = {
+      tyre: new T.MeshStandardMaterial({ color: 0x161616, roughness: 0.92, metalness: 0 }),
+      hub: new T.MeshStandardMaterial({ color: 0x9a9ea3, roughness: 0.45, metalness: 0.6 }),
+      leg: new T.MeshStandardMaterial({ color: 0xc4c8cc, roughness: 0.35, metalness: 0.7 }),
+      bay: new T.MeshStandardMaterial({ color: 0x4a4e52, roughness: 0.8, metalness: 0.2 }),
+    };
+    return gearMats;
+  }
+  function lowerSurfaceY(root, x, z, fallback) {
+    // the ray from below enters stores and the airframe; the airframe's lower skin is the entry point of
+    // the highest solid it crosses (stores hang below it)
+    const rc = new T.Raycaster(new T.Vector3(x, -50, z), new T.Vector3(0, 1, 0), 0, 100);
+    const hits = rc.intersectObject(root, true).filter(h => h.object.isMesh && !(h.object.material && h.object.material.transparent)).map(h => h.point.y).sort((a, b) => a - b);
+    const u = []; hits.forEach(y => { if (!u.length || y - u[u.length - 1] > 0.02) u.push(y); });
+    if (u.length >= 2) return u[u.length - 2];
+    return u.length ? u[0] : fallback;
+  }
+  function buildGear(root, bb, cfg) {
+    const g = cfg.pg, M = gearMaterials(), L = bb.max.z - bb.min.z;
+    root.updateMatrixWorld(true);
+    const zN = bb.min.z + L * g.nose, zM = bb.min.z + L * g.main;
+    const r = g.wr || Math.min(0.58, Math.max(0.3, L * 0.026)), rn = r * 0.7;
+    const legLen = g.cargo ? 0.35 : (g.leg || L * 0.062);
+    const aM = lowerSurfaceY(root, g.half, zM, bb.min.y + 0.5), aN = lowerSurfaceY(root, 0, zN, bb.min.y + 0.5);
+    // the ground is below the wheels and below anything hanging under the airframe
+    const groundY = Math.min(aM - legLen - 2 * r, bb.min.y - 0.18);
+    const parts = [];
+    const wheel = (rad, w, x, y, z) => {
+      const grp = new T.Group(); grp.position.set(x, y, z);
+      const ty = new T.Mesh(new T.TorusGeometry(rad * 0.72, rad * 0.28, 10, 22), M.tyre); ty.rotation.y = Math.PI / 2; ty.scale.set(1, 1, w / (rad * 0.56)); grp.add(ty);
+      const hb = new T.Mesh(new T.CylinderGeometry(rad * 0.48, rad * 0.48, w * 0.8, 16), M.hub); hb.rotation.z = Math.PI / 2; grp.add(hb);
+      return grp;
+    };
+    const leg = (x, yTop, yBot, z, rad) => { const h = Math.max(0.05, yTop - yBot); const m = new T.Mesh(new T.CylinderGeometry(rad, rad * 1.15, h, 10), M.leg); m.position.set(x, yBot + h / 2, z); return m; };
+    const wy = groundY + r, wny = groundY + rn;
+    if (g.cargo) {
+      // tandem main wheels in fairings low on the fuselage sides
+      for (const sx of [1, -1]) for (let i = 0; i < g.cargo; i++) {
+        const z = zM + (i - (g.cargo - 1) / 2) * r * 2.5;
+        const top = lowerSurfaceY(root, sx * g.half, z, aM);
+        parts.push(leg(sx * g.half, top + 0.1, wy, z, r * 0.22));
+        parts.push(wheel(r, r * 0.6, sx * (g.half + r * 0.35), wy, z), wheel(r, r * 0.6, sx * (g.half - r * 0.35), wy, z));
+      }
+    } else {
+      for (const sx of [1, -1]) {
+        const top = lowerSurfaceY(root, sx * g.half, zM, aM);
+        parts.push(leg(sx * g.half, top + 0.05, wy, zM, r * 0.2));
+        // torque link and side brace
+        const br = new T.Mesh(new T.CylinderGeometry(r * 0.07, r * 0.07, Math.hypot(top - wy, g.half * 0.35), 6), M.leg);
+        br.position.set(sx * g.half * 0.82, (top + wy) / 2 + r * 0.3, zM); br.rotation.z = sx * Math.atan2(g.half * 0.35, top - wy); parts.push(br);
+        parts.push(wheel(r, r * 0.55, sx * (g.half + r * 0.3), wy, zM));
+      }
+    }
+    // nose leg, single or twin wheel
+    parts.push(leg(0, aN + 0.05, wny, zN, rn * 0.22));
+    if (g.twinNose) parts.push(wheel(rn, rn * 0.5, rn * 0.32, wny, zN), wheel(rn, rn * 0.5, -rn * 0.32, wny, zN));
+    else parts.push(wheel(rn, rn * 0.55, 0, wny, zN));
+    parts.forEach(o => { o.name = 'gear_model'; o.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); root.add(o); });
+    return { parts, groundY };
+  }
+
   W.loadModels = async function (onProgress) {
     if (!window.wosAPI || !window.wosAPI.model || !T.GLTFLoader) return;
     const loader = new T.GLTFLoader(), keys = Object.keys(CFG);
@@ -235,11 +361,25 @@
           o.castShadow = !ms.some(m => m.transparent); o.receiveShadow = true; o.frustumCulled = true;
         });
         const { root, bb } = normalise(g.scene, cfg);
+        if (cfg.fold) cfg.fold.forEach(f => { const n = foldParts(root, f); if (!n) console.warn('model ' + k + ': nothing to fold'); });
         const pr = cfg.prop ? splitProp(root, bb) : null;
         const meta = analyse(root, bb, cfg, k);
         if (pr) { meta.props = [pr.mesh]; meta.disc = pr.disc; }
-        const named = meta.gear.filter(o => /gear|wheel|tire|tyre|strut|landing/i.test(o.name || ''));
-        if (named.length < 3) { const sg = splitGear(root, bb, cfg.gearCut || (cfg.prop ? 0.55 : 0.75)); if (sg.length) meta.gear = meta.gear.concat(sg); }
+        {
+          // anti-collision beacon on the top skin of the spine, behind the cockpit
+          root.updateMatrixWorld(true);
+          const zb = (bb.min.z + bb.max.z) / 2 + meta.length * 0.1;
+          const hit = new T.Raycaster(new T.Vector3(0, 60, zb), new T.Vector3(0, -1, 0), 0, 120).intersectObject(root, true).find(h => h.object.isMesh && !(h.object.material && h.object.material.transparent));
+          meta.beacon = new T.Vector3(0, hit ? hit.point.y + 0.06 : meta.height * 0.3, zb);
+        }
+        if (cfg.pg) {
+          // gear modelled here: nothing of the airframe itself is hidden when it retracts
+          const pg = buildGear(root, bb, cfg);
+          meta.gear = pg.parts; meta.gearH = -pg.groundY;
+        } else {
+          const named = meta.gear.filter(o => /gear|wheel|tire|tyre|strut|landing/i.test(o.name || ''));
+          if (named.length < 3) { const sg = splitGear(root, bb, cfg.gearCut || (cfg.prop ? 0.55 : 0.75)); if (sg.length) meta.gear = meta.gear.concat(sg); }
+        }
         meta.plumes.forEach(o => { o.visible = false; });
         const hp = W.gltfHardpoints ? W.gltfHardpoints(root, bb, meta.tips) : null;
         if (!/^(F22|F35|SU57|SR71)$/.test(k)) meta.slots = hp;
@@ -315,7 +455,7 @@
     const lamp = c => new T.Mesh(new T.SphereGeometry(0.08, 8, 6), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(3) }));
     const g = lamp(0x30ff60); g.position.copy(meta.tips[0]); grp.add(g);
     const r = lamp(0xff3030); r.position.copy(meta.tips[1]); grp.add(r);
-    const bc = lamp(0xff2020); bc.position.set(0, meta.height * 0.3, meta.length * 0.1); grp.add(bc); grp.userData.beacon = bc;
+    const bc = lamp(0xff2020); bc.position.copy(meta.beacon); grp.add(bc); grp.userData.beacon = bc;
     grp.userData.tips = meta.tips.map(v => v.clone());
     const tz = (meta.tips[0].z + meta.tips[1].z) / 2;
     grp.userData.vapor = { z: tz - meta.length * 0.12, y: 0, r: Math.max(meta.span * 0.36, 1.5) };

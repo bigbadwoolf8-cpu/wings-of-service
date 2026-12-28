@@ -206,14 +206,47 @@
       }
     }
     // Wait for the next pressed pad button (for remapping). Resolves with its index or -1 after a timeout.
-    listenButton(ms) {
+    // Wait for a new button press on any controller (flight sticks first when stickFirst).
+    // Resolves with the button index, or -1 on timeout / Esc.
+    listenButton(ms, stickFirst) {
       return new Promise(res => {
-        const start = performance.now(), base = (this.pads()[0] || { buttons: [] }).buttons.map(b => b.pressed);
+        const start = performance.now(), base = {};
+        this.pads().forEach(p => { base[p.index] = p.buttons.map(b => b.pressed); });
+        let esc = false; const onKey = e => { if (e.key === 'Escape') { esc = true; e.stopPropagation(); e.preventDefault(); } }; window.addEventListener('keydown', onKey, true);
+        const done = v => { window.removeEventListener('keydown', onKey, true); res(v); };
         const tick = () => {
-          const p = this.pads()[0];
-          if (p) for (let k = 0; k < p.buttons.length; k++) if (p.buttons[k].pressed && !base[k]) return res(k);
-          if (performance.now() - start > (ms || 5000)) return res(-1);
-          requestAnimationFrame(tick);
+          if (esc) return done(-1);
+          const ps = this.pads().slice().sort((a, b) => stickFirst ? (a.mapping === 'standard') - (b.mapping === 'standard') : 0);
+          for (const p of ps) { const b0 = base[p.index] || (base[p.index] = p.buttons.map(b => b.pressed)); for (let k = 0; k < p.buttons.length; k++) if (p.buttons[k].pressed && !b0[k]) return done(k); }
+          if (performance.now() - start > (ms || 6000)) return done(-1);
+          setTimeout(tick, 16);
+        };
+        tick();
+      });
+    }
+    // Wait for an axis to be moved well away from where it rested. Resolves with
+    // { axis, dir } (dir = sign of the movement) or null on timeout / Esc.
+    listenAxis(ms) {
+      return new Promise(res => {
+        const start = performance.now(), base = {};
+        this.pads().forEach(p => { base[p.index] = p.axes.slice(); });
+        let esc = false; const onKey = e => { if (e.key === 'Escape') { esc = true; e.stopPropagation(); e.preventDefault(); } }; window.addEventListener('keydown', onKey, true);
+        const done = v => { window.removeEventListener('keydown', onKey, true); res(v); };
+        const tick = () => {
+          if (esc) return done(null);
+          let best = null;
+          for (const p of this.pads()) {
+            const b0 = base[p.index] || (base[p.index] = p.axes.slice());
+            for (let i = 0; i < p.axes.length; i++) {
+              const d = p.axes[i] - b0[i];
+              // a standard gamepad's sticks count too, but a flight stick wins a tie
+              const score = Math.abs(d) + (p.mapping === 'standard' ? 0 : 0.01);
+              if (Math.abs(d) > 0.5 && (!best || score > best.score)) best = { axis: i, dir: Math.sign(d), score };
+            }
+          }
+          if (best) return done({ axis: best.axis, dir: best.dir });
+          if (performance.now() - start > (ms || 8000)) return done(null);
+          setTimeout(tick, 16);
         };
         tick();
       });

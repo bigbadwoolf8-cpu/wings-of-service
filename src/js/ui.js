@@ -98,6 +98,8 @@
       const root = this.container();
       const p = pads[0];
       if (!p || !root) { this.prev = []; return; }
+      // while a control is being bound, presses belong to the binding, not to menu navigation
+      if (W.bindingInput) { this.prev = p.buttons.map(b => b.pressed); this.dir = null; return; }
       const flight = this.app.flight;
       const inMenu = !(flight && flight.running && !flight.paused && document.getElementById('pause').classList.contains('hidden'));
       if (!inMenu) { this.prev = p.buttons.map(b => b.pressed); return; }
@@ -152,7 +154,7 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
-      const ver = 'Version 3.5';
+      const ver = 'Version 3.5.1';
       let pilot = '';
       if (latest) {
         const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
@@ -655,14 +657,18 @@
     // ---------------- settings & controls ----------------
     settings(back) {
       const S = this.app.settings, J = S.joy;
-      const axSel = (k) => '<select data-joy="' + k + '">' + [-1, 0, 1, 2, 3, 4, 5, 6, 7].map(i => '<option value="' + i + '" ' + (J[k] === i ? 'selected' : '') + '>' + (i < 0 ? 'none' : 'axis ' + i) + '</option>').join('') + '</select>';
-      const btnSel = (k) => '<select data-joyb="' + k + '">' + Array.from({ length: 16 }, (_, i) => '<option value="' + i + '" ' + (J[k] === i ? 'selected' : '') + '>button ' + i + '</option>').join('') + '</select>';
+      // press-to-bind: click the box, then move the control or press the button on the controller
+      const axHint = { roll: 'Move the stick to the right', pitch: 'Pull the stick back', throttle: 'Push the throttle forward', yaw: 'Push the right rudder pedal' };
+      const bindTxt = (v, kind) => v < 0 || v === undefined ? 'Not set' : (kind === 'axis' ? 'Axis ' : 'Button ') + v;
+      const bindBox = (attr, k, v, kind) => '<div class="bindrow"><button class="bind" data-' + attr + '="' + k + '" data-val="' + (v === undefined ? -1 : v) + '" data-kind="' + kind + '">' + bindTxt(v, kind) + '</button><button class="bindclr" data-clr="' + k + '" title="Clear">×</button></div>';
+      const axSel = k => bindBox('joy', k, J[k], 'axis');
+      const btnSel = k => bindBox('joyb', k, J[k], 'button');
       const inv = k => '<label class="chk"><input type="checkbox" data-inv="' + k + '" ' + (J[k] ? 'checked' : '') + '> invert</label>';
       const padNames = { fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Comms menu', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)' };
       const tab = this.setTab || 'flight';
       this.bg = 'brief';
       this.show(`
-        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.5</div></div>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.5.1</div></div>
         <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
 
         <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>
@@ -691,7 +697,7 @@
             <label>Stick dead zone <input type="range" id="dz" min="0" max="0.3" step="0.01" value="${S.deadzone}"></label>
           </div></div>
           <div class="card sec"><h3>Flight stick / HOTAS mapping</h3>
-            <p class="small muted">Standard gamepads (Xbox, PlayStation) are mapped automatically. For a flight stick, move each control and watch the live readout to find its axis.</p>
+            <p class="small muted">Standard gamepads (Xbox, PlayStation) are mapped automatically. For a flight stick, click a box and then move that control or press that button. Esc cancels.</p>
             <div class="joygrid"><span>Roll</span>${axSel('roll')}${inv('invRoll')}<span>Pitch</span>${axSel('pitch')}${inv('invPitch')}<span>Throttle</span>${axSel('throttle')}${inv('invThrottle')}<span>Rudder</span>${axSel('yaw')}${inv('invYaw')}</div>
             <div class="joygrid"><span>Fire</span>${btnSel('fire')}<span></span><span>Weapon</span>${btnSel('weapon')}<span></span><span>Gear</span>${btnSel('gear')}<span></span><span>Flaps</span>${btnSel('flaps')}<span></span><span>Brakes</span>${btnSel('brake')}<span></span><span>Hook</span>${btnSel('hook')}<span></span></div>
           </div>
@@ -699,7 +705,7 @@
             <label class="chk">Vibration <input type="checkbox" id="rumble" ${S.rumble !== false ? 'checked' : ''}></label>
             <label class="chk">Invert gamepad pitch <input type="checkbox" id="padinv" ${S.invertPadPitch ? 'checked' : ''}></label>
             <label>Right stick <select id="padlook"><option value="auto" ${(S.padLook || 'auto') === 'auto' ? 'selected' : ''}>Cockpit look</option><option value="look" ${S.padLook === 'look' ? 'selected' : ''}>Always look</option><option value="rudder" ${S.padLook === 'rudder' ? 'selected' : ''}>Always rudder</option></select></label></div>
-            <div class="joygrid">${Object.keys(W.DEFAULT_SETTINGS.pad).map(k => '<span>' + padNames[k] + '</span><select data-padb="' + k + '">' + Array.from({ length: 17 }, (_, i) => '<option value="' + (i - 1) + '" ' + (((S.pad || W.DEFAULT_SETTINGS.pad)[k]) === i - 1 ? 'selected' : '') + '>' + (i ? 'button ' + (i - 1) : 'none') + '</option>').join('') + '</select><button class="btn sm" data-listen="' + k + '">Press…</button>').join('')}</div>
+            <div class="joygrid">${Object.keys(W.DEFAULT_SETTINGS.pad).map(k => '<span>' + padNames[k] + '</span>' + bindBox('padb', k, (S.pad || W.DEFAULT_SETTINGS.pad)[k], 'button') + '<span></span>').join('')}</div>
           </div>
         </div><div class="card"><h3>Flight hardware detected</h3><div class="hwlist" id="hw"></div><pre id="padread" class="padread">No controller detected. Press a button on it to wake it up.</pre></div></div></div>
 
@@ -759,7 +765,28 @@
       this.on('#cancel', () => { clearInterval(id); back(); });
       this.on('#defaults', () => { if (!confirm('Reset every setting to its default?')) return; clearInterval(id); const D = JSON.parse(JSON.stringify(W.DEFAULT_SETTINGS)); Object.keys(S).forEach(k => delete S[k]); Object.assign(S, D); this.settings(back); });
       const id = setInterval(() => { hw(); const p = this.app.input.rawPad(); const el = r.querySelector('#padread'); if (!el) { clearInterval(id); return; } if (p) el.textContent = p.id.slice(0, 60) + '\nmapping: ' + (p.mapping || 'none (flight stick)') + '\naxes: ' + p.axes.map((a, i) => i + ':' + a).join('  ') + '\nbuttons pressed: ' + p.buttons.map((b, i) => b ? i : null).filter(x => x !== null).join(', '); }, 150);
-      this.on('[data-listen]', async (e, b) => { b.textContent = 'Press a button'; const k = await this.app.input.listenButton(5000); b.textContent = 'Press…'; if (k >= 0) { const sel = r.querySelector('[data-padb="' + b.dataset.listen + '"]'); sel.value = String(k); } });
+      let binding = false;
+      r.querySelectorAll('button.bind').forEach(b => b.addEventListener('click', async () => {
+        if (binding) return; binding = true; W.bindingInput = true;
+        const kind = b.dataset.kind, key = b.dataset.joy || b.dataset.joyb || b.dataset.padb, old = b.textContent;
+        b.classList.add('listening');
+        if (kind === 'axis') {
+          b.textContent = (axHint[key] || 'Move the control') + '…';
+          const a = await this.app.input.listenAxis(8000);
+          if (a) {
+            b.dataset.val = a.axis; b.textContent = bindTxt(a.axis, 'axis');
+            // the direction it moved sets the invert switch: right, back, forward and right pedal are positive
+            const invKey = { roll: 'invRoll', pitch: 'invPitch', throttle: 'invThrottle', yaw: 'invYaw' }[key];
+            const cb = r.querySelector('[data-inv="' + invKey + '"]'); if (cb) cb.checked = a.dir < 0;
+          } else b.textContent = old;
+        } else {
+          b.textContent = 'Press a button…';
+          const k = await this.app.input.listenButton(6000, !!b.dataset.joyb);
+          if (k >= 0) { b.dataset.val = k; b.textContent = bindTxt(k, 'button'); } else b.textContent = old;
+        }
+        b.classList.remove('listening'); binding = false; setTimeout(() => { W.bindingInput = false; }, 250);
+      }));
+      r.querySelectorAll('button.bindclr').forEach(c => c.addEventListener('click', () => { const b = c.previousElementSibling; b.dataset.val = -1; b.textContent = bindTxt(-1); }));
       this.on('#fs', () => { if (window.wosAPI) window.wosAPI.toggleFullscreen(); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
       this.on('#save', async () => {
         clearInterval(id);
@@ -767,11 +794,11 @@
         S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
         S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseCapture = r.querySelector('#mcap').checked; S.invertLook = r.querySelector('#invlook').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
-        r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.value; });
-        r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.value; });
+        r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.dataset.val; });
+        r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.dataset.val; });
         r.querySelectorAll('[data-inv]').forEach(e => { J[e.dataset.inv] = e.checked; });
         S.pad = S.pad || Object.assign({}, W.DEFAULT_SETTINGS.pad);
-        r.querySelectorAll('[data-padb]').forEach(e => { S.pad[e.dataset.padb] = +e.value; });
+        r.querySelectorAll('[data-padb]').forEach(e => { S.pad[e.dataset.padb] = +e.dataset.val; });
         S.rumble = r.querySelector('#rumble').checked; S.invertPadPitch = r.querySelector('#padinv').checked; S.padLook = r.querySelector('#padlook').value;
         this.app.input.settings = S; W.audio.setVolume(S.volume); W.audio.voiceOn = S.voice;
         await W.Saves.saveSettings(S);

@@ -233,3 +233,11 @@ input[type=range] { accent-color: var(--gold); }
 .joygrid { grid-template-columns: 110px 1fr 120px; }
 .joygrid label.chk { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); border: none; padding: 0; }
 .joygrid label.chk input[type=checkbox] { order: 0; width: 40px; height: 20px; } .joygrid label.chk input[type=checkbox]::after { width: 14px; height: 14px; top: 2px; } .joygrid label.chk input[type=checkbox]:checked::after { left: 22px; }
+/* press-to-bind controls */
+.bindrow { display: flex; gap: 6px; }
+.bindrow .bind { flex: 1; text-align: left; font: inherit; font-weight: 600; background: #0b1729; color: var(--text); border: 1px solid #34507a; border-radius: 4px; padding: 8px 10px; cursor: pointer; }
+.bindrow .bind:hover, .bindrow .bind:focus { border-color: var(--gold); outline: none; }
+.bindrow .bind.listening { border-color: var(--gold); color: var(--gold); animation: bindpulse 0.9s ease-in-out infinite; }
+.bindrow .bindclr { width: 34px; background: #0b1729; color: var(--muted); border: 1px solid #34507a; border-radius: 4px; cursor: pointer; font-size: 16px; }
+.bindrow .bindclr:hover { color: var(--text); border-color: var(--gold); }
+@keyframes bindpulse { 50% { background: #16283f; } }
