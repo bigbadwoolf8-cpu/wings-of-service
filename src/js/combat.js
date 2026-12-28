@@ -141,7 +141,7 @@
       const agl = P.pos.y - f.world.groundHeight(P.pos.x, P.pos.z);
       if (agl < 150 && P.vel.y < -12 && agl / -P.vel.y < 4) this.say(f, 'Pull up, pull up', 'pullup');
       else if (agl < 45 && !P.gear && P.vel.y < -2) this.say(f, 'Altitude, altitude', 'alt');
-      if (P.stalled && P.V > 10) this.say(f, 'Stall', 'stall');
+      if (P.stalled && P.V > 10 && !P.psm) this.say(f, 'Stall', 'stall');
       if (P.gLoad > P.ac.g + 0.3) this.say(f, 'Over G', 'og');
       if (this.prevFuel !== undefined && this.prevFuel >= 0.12 && P.fuel < 0.12) this.say(f, 'Bingo, bingo', 'bingo');
       this.prevFuel = P.fuel;

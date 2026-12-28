@@ -67,7 +67,7 @@
       }
       // ----- emergencies -----
       if (agl < 150 && P.vel.y < -12 && agl / -P.vel.y < 4) { this.say('pull', 'Pull up! Pull up!', 3, 3); return; }
-      if (P.stalled) { this.say('stall', tr ? 'You are stalling! Nose down, power up!' : 'Stall! Unload and power!', 5, 3); return; }
+      if (P.stalled && !P.psm) { this.say('stall', tr ? 'You are stalling! Nose down, power up!' : 'Stall! Unload and power!', 5, 3); return; }
       if (P.gLoad > ac.g + 0.2 && !P.fbw) { this.say('og', tr ? 'Easy on the stick! You are bending my aircraft!' : 'Over-G! Ease off!', 8, 3); return; }
       if (P.fuel < 0.1 && P.fuel > 0) this.say('fuel', tr ? 'Bingo fuel, cadet! Head home now!' : 'You are bingo. Return to base.', 40, 3);
       if (P.health < 60) this.say('dmg', 'You are hit! Check your systems and get out of there!', 20, 3);

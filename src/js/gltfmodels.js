@@ -24,7 +24,7 @@
     SU35: { nose: '+x', len: 21.9, ids: ['SU35S', 'SU33'] , noz: [[1.18,-0.45,9.0,0.55],[-1.18,-0.45,9.0,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } },
     RAFALE: { nose: '-x', len: 15.27, ids: ['RAFALE', 'RAFALEM'] , noz: [[0.51,-1.0,6.6,0.4],[-0.51,-1.0,6.6,0.4]], pg: { nose: 0.24, main: 0.6, half: 1.35, twinNose: 1 } },
     F22: { nose: '-z', len: 18.92, ids: ['F22'] , noz: [[0.62,0,7.8,0.42],[-0.62,0,7.8,0.42]] , pit: 1 },
-    F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]], fold: [{ box: [1.3, 0.3, 4, -0.8, 2.3], minTop: 1.0, hinge: [0.62, -0.52], angle: 0.714 }] },
+    F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]], fold: [{ box: [1.3, 0.3, 4, -0.8, 2.3], minTop: 1.0, hinge: [0.62, -0.52], angle: 0.714, brake: true }] },
     MIG29: { nose: '+x', len: 17.37, ids: ['MIG29UPG', 'MIG29K', 'MIG29KR'] , noz: [[0.87,-0.39,7.2,0.46],[-0.87,-0.39,7.2,0.46]]  , pit: 1, eyeAt: [0, 0.86, -3.05] },
     M2000: { nose: '-x', len: 14.36, ids: ['M2000'] , noz: [[0,-0.15,7.3,0.48]]  , pit: 1, eyeAt: [0, 0.55, -2.5] },
     TYPHOON: { nose: '+x', len: 15.96, ids: ['TYPHOON'] , noz: [[0.5,-0.17,7.0,0.33],[-0.5,-0.17,7.0,0.33]]  },
@@ -273,6 +273,7 @@
       const fg = compactGeometry(gm, fold); fg.computeBoundingSphere();
       const fm = new T.Mesh(fg, o.material); fm.name = 'folded'; fm.castShadow = o.castShadow; fm.receiveShadow = true; fm.renderOrder = o.renderOrder;
       new T.Matrix4().multiplyMatrices(H, M).decompose(fm.position, fm.quaternion, fm.scale);
+      if (f.brake) { fm.userData.sbHinge = new T.Vector3(0, f.hinge[0], f.hinge[1]); fm.userData.sbAngle = f.angle; }
       root.add(fm); moved += fold.length / 3;
     });
     return moved;
@@ -465,6 +466,9 @@
     grp.userData.cockpit = !!(CFG[BY_ID[ac.id]].pit && meta.eye);
     if (CFG[BY_ID[ac.id]].gen) grp.userData.genEyeCfg = new T.Vector3().fromArray(CFG[BY_ID[ac.id]].gen);
     grp.userData.gltf = BY_ID[ac.id];
+    // a modelled speed brake (folded closed at load) opens back about its hinge in flight
+    const sb = []; m.traverse(o => { if (o.userData.sbHinge) sb.push({ obj: o, hinge: new T.Vector3().copy(o.userData.sbHinge), angle: o.userData.sbAngle, pos0: o.position.clone(), quat0: o.quaternion.clone() }); });
+    if (sb.length) grp.userData.sbParts = sb;
     return grp;
   };
 })();

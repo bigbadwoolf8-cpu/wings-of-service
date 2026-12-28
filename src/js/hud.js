@@ -142,7 +142,9 @@
       x.fillStyle = P.fuel < 0.12 ? RED : col; x.fillText('FUEL ' + Math.round(P.fuel * 100) + '%', lx + 30, ly); ly += 18;
       flag(P.gear, P.gear ? 'GEAR DOWN' : 'GEAR UP', P.gear ? '#2bd34a' : col);
       flag(P.flaps > 0, 'FLAPS ' + Math.round(P.flaps * 100) + '%');
-      flag(P.brake, 'BRAKE');
+      flag(P.onGround && P.brake, 'BRAKE');
+      flag(P.speedBrake > 0.05, P.speedBrake > 0.95 || P.speedBrake <= 0.05 ? 'SPD BRK' : 'SPD BRK ' + Math.round(P.speedBrake * 100) + '%', '#ffb020');
+      if (P.tvc) flag(P.psm, 'PSM · TVC', '#3fd7ff');
       if (P.ac.hook) flag(P.hook, 'HOOK');
       if (P.ac.stovl) flag(P.nozzle > 0.05, 'NOZZLE ' + Math.round(P.nozzle * 90) + '°');
       x.fillStyle = P.health < 50 ? RED : col; x.fillText('DMG ' + Math.round(100 - P.health) + '%', lx + 30, ly);
@@ -169,7 +171,7 @@
 
       // warnings
       const warns = [];
-      if (P.stalled && !P.onGround) warns.push(['STALL', RED]);
+      if (P.stalled && !P.onGround) warns.push(P.psm ? ['POST-STALL', '#3fd7ff'] : ['STALL', RED]);
       if (!P.onGround && agl < 150 && P.vel.y < -12 && agl / -P.vel.y < 4) warns.push(['PULL UP', RED]);
       if (P.fuel < 0.12 && P.fuel > 0) warns.push(['BINGO FUEL', AMBER]);
       if (P.fuel <= 0) warns.push(['FLAMEOUT', RED]);

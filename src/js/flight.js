@@ -6,6 +6,9 @@
   const G = 9.81, D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const FBW = new Set(['F16', 'F22', 'F35A', 'F35B', 'F35C', 'F35BRN', 'FA18E', 'EA18G', 'RAFALE', 'RAFALEM', 'TYPHOON', 'SU35S', 'SU57', 'SU30MKI', 'SU30SM', 'SU30SMN', 'TEJAS', 'M2000', 'B2', 'F15EX', 'C17', 'C17IN', 'C17UK', 'VOYAGER', 'KC46', 'P8A', 'P8I', 'P8UK', 'E7', 'A400M', 'SU34', 'MIG29K', 'MIG29KR', 'YAK130', 'YAK130I', 'YAK130N', 'F117', 'MQ9', 'PROTECTOR', 'SEAGUARD', 'HERON', 'ORION']);
   W.FBW = FBW;
+  // thrust vectoring: '3d' nozzles turn in pitch and yaw (and roll by differential), '2d' in pitch only
+  const TVC = { SU57: '3d', SU35S: '3d', SU30MKI: '3d', SU30SM: '3d', SU30SMN: '3d', F22: '2d' };
+  W.TVC = TVC;
   const tmpV = new T.Vector3(), tmpV2 = new T.Vector3(), tmpQ = new T.Quaternion();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   W.clamp = clamp;
@@ -35,6 +38,9 @@
       this.lift = 0;
       // flight-model mode, aircraft systems (damage) and loadout effects
       this.fm = 'arcade'; this.sys = W.newSystems ? W.newSystems(ac) : null; this.massK = 1; this.dragK = 0; this._sf = null; this.wingDrop = 0;
+      // speed brake (0 stowed .. 1 fully open) and thrust vectoring / post-stall manoeuvring (PSM)
+      this.speedBrake = 0; this.sbTarget = 0;
+      this.tvc = TVC[ac.id] || null; this.psm = false; this.tvcDefl = new T.Vector2();
     }
     wave(M) {
       const s = W.smooth;
@@ -85,6 +91,9 @@
       if (this.crashed) return;
       const ac = this.ac;
       this.nozzle += clamp(this.nozzleTarget - this.nozzle, -dt * 0.6, dt * 0.6);
+      // speed brake opens in about a second; with no hydraulic pressure it blows closed
+      if (this.sys && this.sys.hyd !== undefined && this.sys.hyd < 0.35) this.sbTarget = 0;
+      this.speedBrake += clamp(this.sbTarget - this.speedBrake, -dt / 0.9, dt / 0.9);
       const alt = this.pos.y;
       const sigma = Math.exp(-Math.max(0, alt) / 8500);
       const wind = env.wind || tmpV2.set(0, 0, 0);
@@ -121,7 +130,10 @@
       const acc = new T.Vector3();
       acc.addScaledVector(liftDir, aLift);
       // drag
-      let extra = (this.dragK || 0) + (this.gear ? 0.35 : 0) + 0.5 * this.flaps + (this.brake ? 0.9 : 0) + Math.max(0, aA - as) * 3 + Math.abs(beta) * 1.5;
+      let extra = (this.dragK || 0) + (this.gear ? 0.35 : 0) + 0.5 * this.flaps + 6.0 * this.speedBrake + Math.max(0, aA - as) * 3 + Math.abs(beta) * 1.5;
+      // past the stall the whole airframe meets the air nearly flat on: drag climbs steeply with the angle
+      // (this is what bleeds the speed in a cobra)
+      { const sa = Math.sin(Math.min(aA, Math.PI / 2)), s0 = Math.sin(as); if (sa > s0) extra += 150 * (sa * sa - s0 * s0); }
       const aD = this.k0 * sigma * V * V * this.wave(this.mach) * (1 + extra) + this.Ki * aLift * aLift / (sigma * V * V + 1);
       acc.addScaledVector(vdir, -aD);
       // thrust (vectored for STOVL)
@@ -145,14 +157,38 @@
       let eff = clamp(sigma * Math.pow(V / (vsEff * 1.1), 2), 0.06, 1);
       const hover = ac.stovl && this.nozzle > 0.5;
       if (hover) eff = Math.max(eff, 0.7);
+      // thrust vectoring: the nozzles give a turning moment that does not depend on airspeed,
+      // only on how much thrust there is (so it works at the stall and beyond)
+      const tvcEff = this.tvc && !hover ? clamp(thr / Math.max(1, this.thrustFull * 0.55), 0, 1) * (this._sf ? this._sf.thrust : 1) : 0;
+      const psm = this.psm && this.tvc && !hover;
       let pMax = Math.min(this.pitchMax, ac.g * G * 1.15 / Math.max(V, 25));
       let qc = inp.pitch * pMax * (hover ? 0.4 : eff) * SF.elev;
-      if (this.fbw && !hover && alpha > as * 0.92 && qc > 0) qc *= clamp(1 - (alpha - as * 0.92) / (as * 0.1), 0, 1);
+      if (tvcEff > 0) {
+        // at low speed the nozzles keep the nose pointing; in PSM they can drive it far past the stall
+        const qT = inp.pitch * (psm ? 1.35 : 0.55) * tvcEff;
+        if (Math.abs(qT) > Math.abs(qc)) qc = qT;
+      }
+      if (this.fbw && !hover && !psm && alpha > as * 0.92 && qc > 0) qc *= clamp(1 - (alpha - as * 0.92) / (as * 0.1), 0, 1);
       const rollEff = clamp(Math.pow(V / (ac.vs * 2.2), 2) * sigma, 0.22, 1);
       let pc = inp.roll * ac.roll * D2R * (hover ? 0.3 : Math.min(eff, rollEff)) * SF.ail + SF.bias * Math.min(1, V / 80);
       let rc = inp.yaw * 14 * D2R * eff * SF.rud;
+      if (tvcEff > 0 && this.tvc === '3d') {
+        // yaw nozzles (and differential nozzles for roll) keep authority when the controls are dead
+        const rT = inp.yaw * (psm ? 1.6 : 0.35) * tvcEff;
+        if (Math.abs(rT) > Math.abs(rc)) rc = rT;
+        if (psm) { const pT = inp.roll * 1.6 * tvcEff; if (Math.abs(pT) > Math.abs(pc)) pc = pT; }
+      }
       if (this.stalled) {
-        if (!sim) qc -= (aA - as) * 4.5; // arcade: the nose drops by itself and the wings stay level
+        if (psm) {
+          // post-stall: the nose falls back toward the airflow only when the stick is let go, so a
+          // quick pull and release is a cobra, a held pull goes over the top (kulbit)
+          // with full rudder held the yawing jet settles flat (about 85 degrees nose-to-airflow): a flat spin
+          const spinning = Math.abs(inp.yaw) > 0.6 && Math.abs(this.w.y) > 0.6;
+          const aRest = spinning ? 1.48 * Math.sign(alpha || 1) : as * Math.sign(alpha);
+          qc -= (alpha - aRest) * (spinning ? 2.2 : 3.0) * (1 - Math.min(1, Math.abs(inp.pitch) * 1.4));
+          if (spinning) pc *= 0.3; // the wings stay nearly level while it turns
+          this.wingDrop = 0;
+        } else if (!sim) qc -= (aA - as) * 4.5; // arcade: the nose drops by itself and the wings stay level
         else {
           qc -= (aA - as) * 2.0;
           // full simulation: a wing drops in the stall (fly-by-wire limits it unless far past the limit)
@@ -161,8 +197,10 @@
           pc += this.wingDrop * deep * 3.5; rc += (Math.random() - 0.5) * (this.fbw ? 0.1 : 0.45);
         }
       } else this.wingDrop = 0;
-      // weathervane: yaw toward airflow
-      rc += beta * 2.5 * Math.max(eff, 0.3);
+      // weathervane: yaw toward airflow (weak once the jet is far past the stall in PSM, so a flat spin keeps going)
+      rc += beta * 2.5 * Math.max(eff, 0.3) * (psm && this.stalled ? 0.15 : 1);
+      // nozzle deflection for the exhaust plumes (radians, pitch and yaw)
+      this.tvcDefl.set(tvcEff > 0 ? clamp(inp.pitch, -1, 1) * 0.3 : 0, tvcEff > 0 && this.tvc === '3d' ? clamp(inp.yaw, -1, 1) * 0.3 : 0);
       const target = new T.Vector3(qc, -rc, -pc);
       const k = Math.min(1, dt / (hover ? 0.3 : this.tau));
       this.w.lerp(target, k);
@@ -214,7 +252,7 @@
       // thrust, drag, rolling resistance, brakes
       let a = this.thrustAccel(sigma, Vair) * Math.cos(pitch * D2R);
       if (ac.stovl && this.nozzle > 0) a *= Math.cos(this.nozzle * Math.PI / 2);
-      a -= this.k0 * Vair * Vair * (1 + (this.gear ? 0.35 : 0) + 0.5 * this.flaps);
+      a -= this.k0 * Vair * Vair * (1 + (this.gear ? 0.35 : 0) + 0.5 * this.flaps + 6.0 * this.speedBrake);
       const roll = 0.02 * G + (this.brake ? 0.42 * G : 0);
       if (Math.abs(u) > 0.2) a -= Math.sign(u) * roll; else if (a < roll && a > -roll) { a = 0; u *= 0.9; }
       // catapult stroke

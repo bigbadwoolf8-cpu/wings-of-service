@@ -195,7 +195,20 @@
         return;
       }
       const k = snap ? 1 : Math.min(1, dt * 4);
-      this.camQuat.slerp(P.quat, k);
+      // in post-stall manoeuvres the chase camera follows the flight path, not the nose, so the jet is
+      // seen rearing up in a cobra or turning flat in a spin
+      const camAim = this._camAim = this._camAim || new T.Quaternion();
+      camAim.copy(P.quat);
+      if (P.psm && P.V > 15) {
+        const w = W.smooth(0.3, 0.75, Math.abs(P.alpha));
+        if (w > 0) {
+          const fdir = P.vel.clone().normalize(), up = P.up.clone().addScaledVector(fdir, -P.up.dot(fdir));
+          if (up.lengthSq() < 1e-4) up.set(0, 1, 0).addScaledVector(fdir, -fdir.y);
+          const m4 = new T.Matrix4().lookAt(new T.Vector3(), fdir, up.normalize());
+          camAim.slerp(new T.Quaternion().setFromRotationMatrix(m4), w);
+        }
+      }
+      this.camQuat.slerp(camAim, k);
       // chase camera: free look swings it around the aircraft
       const oq = this._oq = this._oq || new T.Quaternion();
       oq.copy(this.camQuat).multiply(lq);
@@ -268,6 +281,7 @@
       const gdt = dt * this.timeScale;
       this.missionTime += gdt;
       this.plane.syncModel(gdt, 0);
+      if (W.Maneuver) W.Maneuver.update(this, gdt);
       this.ais.forEach(a => { if (a.alive && a.update) a.update(gdt); if (a.alive) a.step(gdt); });
       const allTargets = this.targets.concat(this.ais).concat([this.playerTarget()]);
       this.weapons.update(gdt, allTargets, (t, kind, owner, at) => this.onHit(t, kind, owner, at));
@@ -295,7 +309,7 @@
       let warn = null;
       if (!this.plane.onGround && !this.plane.crashed) {
         const agl = this.plane.pos.y - this.world.groundHeight(this.plane.pos.x, this.plane.pos.z);
-        if (this.plane.stalled) warn = 'stall';
+        if (this.plane.stalled && !this.plane.psm) warn = 'stall';
         else if (agl < 150 && this.plane.vel.y < -12 && agl / -this.plane.vel.y < 4) warn = 'pullup';
         else if (this.lockTarget && this.lockT >= 1.2) warn = 'lock';
         else if (this.rwrLaunch) warn = 'missile';
@@ -342,7 +356,19 @@
         }
       }
       if (I.action('flaps')) { if (!hydOK) this.hud.message('No hydraulic pressure: flaps inoperative', W.HUDCOL.AMBER, 2); else { P.flaps = P.flaps >= 1 ? 0 : P.flaps >= 0.5 ? 1 : 0.5; W.audio.blip(500, 0.1, 0.08); } }
-      if (I.action('brake')) { P.brake = !P.brake; if (P.holdBrake && !this.catReady) P.holdBrake = false; }
+      if (I.action('brake')) {
+        // on the ground B works the wheel brakes; in the air it opens and closes the speed brake
+        if (P.onGround) { P.brake = !P.brake; if (P.holdBrake && !this.catReady) P.holdBrake = false; }
+        else if (!hydOK) this.hud.message('No hydraulic pressure: speed brake inoperative', W.HUDCOL.AMBER, 2);
+        else { P.sbTarget = P.sbTarget > 0.5 ? 0 : 1; W.audio.blip(P.sbTarget ? 330 : 260, 0.12, 0.08); }
+      }
+      if (I.action('psm')) {
+        if (!P.tvc) this.hud.message('This aircraft has no thrust vectoring', W.HUDCOL.AMBER, 2);
+        else {
+          P.psm = !P.psm; W.audio.blip(P.psm ? 720 : 420, 0.12, 0.1);
+          this.hud.message(P.psm ? 'PSM: angle-of-attack limiter off, nozzles at full authority. Pull hard and let go for a cobra; full rudder with power in a stall for a flat spin.' : 'PSM off: angle-of-attack limiter back on', P.psm ? W.HUDCOL.CYAN : W.HUDCOL.GREEN, 5);
+        }
+      }
       if (I.action('hook') && P.ac.hook) P.hook = !P.hook;
       this.flarePulse = (I.action('nozzle') && !P.ac.stovl) || I.action('lights');
       if (this.flarePulse && !P.onGround) W.EW.dropDecoys(this, P, I.device === 'gamepad' && I.action('nozzle') ? 'both' : 'flare');

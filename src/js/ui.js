@@ -154,7 +154,7 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
-      const ver = 'Version 3.5.1';
+      const ver = 'Version 3.6';
       let pilot = '';
       if (latest) {
         const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
@@ -314,7 +314,7 @@
         ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / flares and chaff', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · comms menu (wingmen, radar, fire handle)', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu'], ['Look around (cockpit view)', 'Right stick']
       ] : [
         ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
-        ['Gear · flaps · brakes', 'G · F · B'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
+        ['Gear · flaps', 'G · F'], ['Wheel brakes (ground) · speed brake (air)', 'B'], ['Thrust vectoring PSM mode (Su-57, Su-30, Su-35, F-22)', '\\'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
         ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Flares · chaff', 'L · O'], ['Radar on / silent · fire handle', 'I · Y'], ['Comms menu: wingmen orders, AWACS', 'Tab, then 1–0'], ['Wingmen: attack · engage · rejoin · cover', 'F1 · F2 · F3 · F4'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Move the mouse (captive mouse) or hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
       ];
       return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
@@ -664,11 +664,11 @@
       const axSel = k => bindBox('joy', k, J[k], 'axis');
       const btnSel = k => bindBox('joyb', k, J[k], 'button');
       const inv = k => '<label class="chk"><input type="checkbox" data-inv="' + k + '" ' + (J[k] ? 'checked' : '') + '> invert</label>';
-      const padNames = { fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Comms menu', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)' };
+      const padNames = { fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Comms menu', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)', psm: 'Thrust vectoring (PSM)' };
       const tab = this.setTab || 'flight';
       this.bg = 'brief';
       this.show(`
-        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.5.1</div></div>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.6</div></div>
         <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
 
         <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>
@@ -809,7 +809,7 @@
       this.show(`<h2>Controls</h2><div class="grid2">${this.keyCard()}
         <div class="card keys"><h3>Gamepad (standard layout)</h3><table>
         <tr><td>Left stick</td><td>Pitch and roll</td></tr><tr><td>Right stick (horizontal)</td><td>Rudder</td></tr><tr><td>RT / LT</td><td>Throttle up / down</td></tr>
-        <tr><td>A</td><td>Gun</td></tr><tr><td>B</td><td>Fire selected weapon</td></tr><tr><td>X / Y</td><td>Flaps / gear</td></tr><tr><td>LB / RB</td><td>Brakes / hook</td></tr>
+        <tr><td>A</td><td>Gun</td></tr><tr><td>B</td><td>Fire selected weapon</td></tr><tr><td>X / Y</td><td>Flaps / gear</td></tr><tr><td>LB / RB</td><td>Brakes (speed brake in the air) / hook</td></tr>
         <tr><td>D-pad up / down</td><td>Launch / nozzles</td></tr><tr><td>D-pad left / right</td><td>Target / drop</td></tr><tr><td>Left stick click</td><td>Change weapon</td></tr><tr><td>View / Menu</td><td>Camera / pause</td></tr></table>
         <h3>Flight stick</h3><p class="small">Axes and main buttons are set in Settings. Extra buttons: 6 target, 7 launch, 8 nozzles, 9 pause, 10 camera, 11 drop.</p>
         <h3>Flying tips</h3><ul class="small"><li>Pull back (S, Down arrow, stick back) to raise the nose.</li><li>Rotate for take-off at about the stall speed shown in the briefing.</li><li>On approach, fly about 1.3× the stall speed with gear and full flaps.</li><li>The circle on the HUD is where the aircraft is actually going.</li></ul></div></div>
