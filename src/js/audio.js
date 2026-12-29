@@ -63,7 +63,16 @@
       this.rumble.g.gain.setTargetAtTime(on ? (ab ? 0.9 : (0.15 + throttle * 0.3) * syn) : 0, t, k);
       this.oscG.gain.setTargetAtTime(on ? (prop ? 0.16 + throttle * 0.14 : 0.05) * syn : 0, t, k);
       this.osc.frequency.setTargetAtTime(prop ? 48 + throttle * 60 : 80 + throttle * 150, t, k);
-      this.wind.g.gain.setTargetAtTime(on ? Math.min(0.32, speed / 1300) * (info.inside ? 0.6 : 1) : 0, t, 0.2);
+      // wind noise from dynamic pressure (louder and brighter with speed, quieter at altitude), plus
+      // airframe buffet at high angle of attack and with the speed brake or gear out in the stream
+      {
+        const q = info.q !== undefined ? info.q : 0.5 * speed * speed, sq = Math.sqrt(Math.max(0, q));
+        const buff = Math.min(1, Math.max(0, (Math.abs(info.alpha || 0) - 0.22) * 3) + (info.sb || 0) * 0.6 + (info.gear ? 0.25 : 0)) * Math.min(1, sq / 120);
+        this.wind.g.gain.setTargetAtTime(Math.min(0.42, sq / 850) * (info.inside ? 0.55 : 1), t, 0.2);
+        this.wind.f.frequency.setTargetAtTime(500 + Math.min(2500, sq * 6), t, 0.3);
+        if (!this.buffet) { const c = this.ctx, n = c.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true; const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 70; const g = c.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(g); g.connect(this.master); n.start(); this.buffet = g; }
+        this.buffet.gain.setTargetAtTime(buff * 0.7, t, 0.15);
+      }
       if (rec) {
         const set = (key, gain, rate) => { const l = L[key]; if (!l) return; l.g.gain.setTargetAtTime(gain, t, 0.15); if (rate) l.s.playbackRate.setTargetAtTime(rate, t, 0.25); };
         const kind = !prop ? 'jet' : info.heavy ? 'heavyprop' : 'prop';
@@ -75,6 +84,35 @@
         this.engLP.frequency.setTargetAtTime(info.inside ? 1400 : 18000, t, 0.1);
         this.engBus.gain.setTargetAtTime(info.inside ? 0.7 : 1, t, 0.1);
       }
+    }
+    // other aircraft passing the listener: up to three voices on the recorded jet loop (or noise),
+    // pitch shifted by the Doppler effect and panned left and right
+    flyby(list) {
+      if (!this.ctx) return;
+      const c = this.ctx, t = c.currentTime;
+      if (!this.fly) {
+        this.fly = [];
+        for (let i = 0; i < 3; i++) {
+          const src = c.createBufferSource(); src.buffer = (this.loops.jet && this.loops.jet.s.buffer) || this.noiseBuf; src.loop = true;
+          const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 6000;
+          const g = c.createGain(); g.gain.value = 0; const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+          src.connect(fl); fl.connect(g); if (pan) { g.connect(pan); pan.connect(this.master); } else g.connect(this.master);
+          src.start(0, Math.random() * 3); this.fly.push({ src, fl, g, pan });
+        }
+      }
+      this.fly.forEach((v, i) => {
+        const e = list[i];
+        if (!e) { v.g.gain.setTargetAtTime(0, t, 0.3); return; }
+        const vol = Math.min(0.9, Math.pow(260 / Math.max(60, e.d), 1.6)) * (e.inside ? 0.45 : 1);
+        v.g.gain.setTargetAtTime(vol, t, 0.12);
+        v.src.playbackRate.setTargetAtTime(Math.max(0.45, Math.min(2.2, e.doppler * (e.prop ? 0.85 : 1))), t, 0.08);
+        v.fl.frequency.setTargetAtTime(Math.max(600, 9000 - e.d * 3), t, 0.2);
+        if (v.pan) v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, e.pan)), t, 0.1);
+      });
+    }
+    sonicBoom(delay) {
+      if (!this.ctx) return;
+      setTimeout(() => { this.burst(0.35, 1.3, 160); setTimeout(() => this.burst(0.3, 1.0, 140), 140); this.burst(0.12, 0.7, 900); }, Math.max(0, delay * 1000));
     }
     warning(kind) {
       if (!this.ctx) return;
@@ -144,7 +182,7 @@
         setTimeout(() => { if (this.speaking && this.curText === q.text) done(); }, 2500 + q.text.length * 110);
       } catch (e) { this.speaking = false; }
     }
-    stopAll() { if (this.ctx) { this.engine(0, false, 0, false, false); this.warning(null); this.stat.g.gain.value = 0; } this.queue = []; this.speaking = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
+    stopAll() { if (this.ctx) { this.engine(0, false, 0, false, false); this.warning(null); this.stat.g.gain.value = 0; if (this.fly) this.fly.forEach(v => { v.g.gain.value = 0; }); if (this.buffet) this.buffet.gain.value = 0; this.wind.g.gain.value = 0; } this.queue = []; this.speaking = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
   }
   W.audio = new Audio();
 })();

@@ -41,7 +41,23 @@
       // speed brake (0 stowed .. 1 fully open) and thrust vectoring / post-stall manoeuvring (PSM)
       this.speedBrake = 0; this.sbTarget = 0;
       this.tvc = TVC[ac.id] || null; this.psm = false; this.tvcDefl = new T.Vector2();
+      // engines: spool is the engine's actual power (0 idle .. 1 full), lagging the throttle lever.
+      // engRun false = engines shut down (cold start); ice builds up in cloud below freezing.
+      this.spool = undefined; this.engRun = true; this.antiIce = false; this.ice = 0;
+      // weight and balance: asym > 0 means the right wing is heavier (stores fired from the left)
+      this.asym = 0; this.relSide = 1;
+      // landing-gear oleo: compression (m) and its rate, for the visual bounce
+      this.oleo = 0; this.oleoV = 0;
+      this.span = ac.span || (model && model.userData.span) || ((model && model.userData.length) || 15) * 0.7;
     }
+    // a store leaves a pylon: they are fired alternately left and right, so an odd number leaves the
+    // aircraft one store heavier on one side
+    storeReleased(kind) {
+      const w = kind === 'bomb' ? 0.05 : kind === 'mrm' ? 0.02 : 0.012;
+      this.asym += this.relSide * w; this.relSide = -this.relSide;
+    }
+    // mass factor including fuel: a full jet is about a fifth heavier than one near empty
+    get mK() { return (this.massK || 1) * (0.88 + 0.22 * this.fuel); }
     wave(M) {
       const s = W.smooth;
       if (this.ac.subsonic) return 1 + 9 * s(0.8, 1.0, M);
@@ -79,25 +95,43 @@
     }
     thrustAccel(sigma, V) {
       if (this.fuel <= 0 || this.engineOut) return 0;
-      let full = this.thrustFull * Math.pow(sigma, this.ac.lapse) * (this._sf ? this._sf.thrust : 1) / (this.massK || 1);
+      if (!this.engRun) return 0;
+      let full = this.thrustFull * Math.pow(sigma, this.ac.lapse) * (this._sf ? this._sf.thrust : 1) / this.mK;
+      // ice in the engine intakes costs thrust until anti-ice clears it
+      full *= 1 - 0.25 * (this.ice || 0);
       if (this.ac.prop) full *= clamp(1.6 - 0.6 * V / this.ac.vmax, 0.3, 1.6);
-      const t = this.throttle;
+      const t = this.spool === undefined ? this.throttle : this.spool;
       if (this.ac.ab) return t <= 0.85 ? full * 0.62 * (t / 0.85) : full * (0.62 + 0.38 * (t - 0.85) / 0.15);
       return full * t;
+    }
+    // Engine spool: a jet accelerates slowly from idle and quickly near the top (about 3 s idle to
+    // military power), slows down in about 2 s; the afterburner lights within half a second once the
+    // core is at full power. Propellers respond in about a second.
+    spoolStep(dt) {
+      if (this.spool === undefined) this.spool = this.throttle;
+      const out = this.fuel <= 0 || this.engineOut || !this.engRun;
+      const tgt = out ? 0 : this.throttle, d = tgt - this.spool;
+      let rate;
+      if (d > 0) rate = this.ac.prop ? 0.9 : (this.spool >= 0.84 && tgt > 0.85 ? 1.6 : 0.12 + 0.55 * this.spool);
+      else rate = this.ac.prop ? 1.0 : 0.5;
+      this.spool += clamp(d, -rate * dt, rate * dt);
     }
     event(type, info) { this.events.push({ type, info, t: performance.now() }); }
 
     step(dt, inp, env) {
       if (this.crashed) return;
+      this.ctl = inp;
       const ac = this.ac;
       this.nozzle += clamp(this.nozzleTarget - this.nozzle, -dt * 0.6, dt * 0.6);
       // speed brake opens in about a second; with no hydraulic pressure it blows closed
       if (this.sys && this.sys.hyd !== undefined && this.sys.hyd < 0.35) this.sbTarget = 0;
       this.speedBrake += clamp(this.sbTarget - this.speedBrake, -dt / 0.9, dt / 0.9);
+      this.spoolStep(dt);
       const alt = this.pos.y;
       const sigma = Math.exp(-Math.max(0, alt) / 8500);
       const wind = env.wind || tmpV2.set(0, 0, 0);
       const va = tmpV.copy(this.vel).sub(wind);
+      if (env.gust) va.sub(env.gust); // turbulence, wind shear and wake are moving air too
       const V = Math.max(0.01, va.length());
       this.V = V; this.mach = V / W.speedOfSound(alt);
       const qi = this.quat.clone().invert();
@@ -107,9 +141,10 @@
       const fwd = this.fwd, up = this.up, right = this.right;
       const sim = this.fm === 'sim';
       const SF = this._sf = W.sysFactors ? W.sysFactors(this) : { elev: 1, ail: 1, rud: 1, thrust: 1, bias: 0 };
-      const vsEff = ac.vs * (1 - 0.22 * this.flaps) * Math.sqrt(this.massK || 1);
+      const vsEff = ac.vs * (1 - 0.22 * this.flaps) * Math.sqrt(this.mK) * (1 + 0.12 * (this.ice || 0));
       // fuel burn
-      const burn = this.fuelBurn * (0.25 + this.throttle * 0.9 + (ac.ab && this.throttle > 0.85 ? 2.5 : 0));
+      const sp = this.spool === undefined ? this.throttle : this.spool;
+      const burn = this.engRun ? this.fuelBurn * (0.25 + sp * 0.9 + (ac.ab && sp > 0.85 ? 2.5 : 0)) : 0;
       this.fuel = Math.max(0, this.fuel - burn * dt * (env.fuelScale || 1));
 
       if (this.onGround) { this.groundStep(dt, inp, env, sigma, V, vsEff); return; }
@@ -124,6 +159,15 @@
       let aLift = G * sigma * (V / vsEff) * (V / vsEff) * clN;
       // arcade: a g limiter on every aircraft; full simulation: only fly-by-wire jets have one
       const gCap = ac.g * G * (this.fbw || !sim ? 1.0 : 1.35);
+      // ground effect: within about one wingspan of the ground the downwash is cut, so induced drag
+      // falls and the wing gives a little more lift (the float before touchdown)
+      let ge = 1;
+      {
+        const sh = this.surface && this.surface.h !== undefined ? this.surface.h : 0;
+        const h = Math.max(0.1, this.pos.y - this.gearH - Math.max(sh, this.surface && this.surface.type === 'water' ? 0 : sh));
+        if (h < this.span * 1.2) { const r = 16 * h / this.span; ge = (r * r) / (1 + r * r); aLift *= 1 + 0.1 * (1 - ge) * Math.max(0, clN); }
+      }
+      this.groundEffect = 1 - ge;
       aLift = clamp(aLift, -gCap * 0.5, gCap);
       const vdir = va.clone().divideScalar(V);
       const liftDir = up.clone().addScaledVector(vdir, -up.dot(vdir)).normalize();
@@ -134,7 +178,8 @@
       // past the stall the whole airframe meets the air nearly flat on: drag climbs steeply with the angle
       // (this is what bleeds the speed in a cobra)
       { const sa = Math.sin(Math.min(aA, Math.PI / 2)), s0 = Math.sin(as); if (sa > s0) extra += 150 * (sa * sa - s0 * s0); }
-      const aD = this.k0 * sigma * V * V * this.wave(this.mach) * (1 + extra) + this.Ki * aLift * aLift / (sigma * V * V + 1);
+      extra += 0.35 * (this.ice || 0); // rough ice on the leading edges
+      const aD = this.k0 * sigma * V * V * this.wave(this.mach) * (1 + extra) + ge * this.Ki * aLift * aLift / (sigma * V * V + 1);
       acc.addScaledVector(vdir, -aD);
       // thrust (vectored for STOVL)
       let thr = this.thrustAccel(sigma, V);
@@ -162,7 +207,9 @@
       const tvcEff = this.tvc && !hover ? clamp(thr / Math.max(1, this.thrustFull * 0.55), 0, 1) * (this._sf ? this._sf.thrust : 1) : 0;
       const psm = this.psm && this.tvc && !hover;
       let pMax = Math.min(this.pitchMax, ac.g * G * 1.15 / Math.max(V, 25));
-      let qc = inp.pitch * pMax * (hover ? 0.4 : eff) * SF.elev;
+      // balance: as fuel burns the centre of gravity moves aft and the jet gets twitchier in pitch
+      const cgAft = 0.25 * (1 - this.fuel);
+      let qc = inp.pitch * pMax * (hover ? 0.4 : eff) * SF.elev * (1 + 0.6 * cgAft);
       if (tvcEff > 0) {
         // at low speed the nozzles keep the nose pointing; in PSM they can drive it far past the stall
         const qT = inp.pitch * (psm ? 1.35 : 0.55) * tvcEff;
@@ -171,6 +218,8 @@
       if (this.fbw && !hover && !psm && alpha > as * 0.92 && qc > 0) qc *= clamp(1 - (alpha - as * 0.92) / (as * 0.1), 0, 1);
       const rollEff = clamp(Math.pow(V / (ac.vs * 2.2), 2) * sigma, 0.22, 1);
       let pc = inp.roll * ac.roll * D2R * (hover ? 0.3 : Math.min(eff, rollEff)) * SF.ail + SF.bias * Math.min(1, V / 80);
+      // a heavy wing drags its side down (the pilot holds a little opposite stick)
+      pc -= clamp(this.asym, -0.2, 0.2) * 1.6 * Math.min(1, V / 100);
       let rc = inp.yaw * 14 * D2R * eff * SF.rud;
       if (tvcEff > 0 && this.tvc === '3d') {
         // yaw nozzles (and differential nozzles for roll) keep authority when the controls are dead
@@ -202,8 +251,15 @@
       // nozzle deflection for the exhaust plumes (radians, pitch and yaw)
       this.tvcDefl.set(tvcEff > 0 ? clamp(inp.pitch, -1, 1) * 0.3 : 0, tvcEff > 0 && this.tvc === '3d' ? clamp(inp.yaw, -1, 1) * 0.3 : 0);
       const target = new T.Vector3(qc, -rc, -pc);
-      const k = Math.min(1, dt / (hover ? 0.3 : this.tau));
-      this.w.lerp(target, k);
+      // rotational inertia per axis: stores on the wings make the roll response slow, weight in the
+      // fuselage slows pitch and yaw less; an aft centre of gravity quickens pitch
+      const tb = hover ? 0.3 : this.tau, mk = this.mK, wing = Math.max(0, (this.massK || 1) - 1);
+      const kP = Math.min(1, dt / (tb * Math.sqrt(mk) * (1 - 0.5 * cgAft)));
+      const kY = Math.min(1, dt / (tb * 1.3 * mk));
+      const kR = Math.min(1, dt / (tb * (1 + 2.5 * wing) * mk));
+      this.w.x += (target.x - this.w.x) * kP; this.w.y += (target.y - this.w.y) * kY; this.w.z += (target.z - this.w.z) * kR;
+      // turbulence and wake vortices roll and pitch the jet
+      if (env.turbRate) { this.w.x += env.turbRate.x * dt; this.w.z += env.turbRate.z * dt; this.w.y += env.turbRate.y * dt; }
       // Body-axis angular velocity w = (pitch, yaw, roll rates in the aircraft frame) applied as
       // q <- q * exp(w dt / 2): rotation about the body axes, never through Euler angles, so loops
       // and vertical flight have no gimbal lock. The quaternion is renormalised every step.
@@ -336,6 +392,8 @@
         this.pos.y = base + this.gearH;
         this.vel.y = 0;
         this.onGround = true;
+        // the oleos take the sink: a firm arrival compresses them and the jet bounces on its gear
+        this.oleoV = Math.min(sink, 6); this.oleo = Math.max(this.oleo, 0);
         const td = { x: this.pos.x, z: this.pos.z, sink, roll, pitch, speed: this.V, surface: s.type, t: performance.now() };
         if (s.type === 'deck' && env.carrier) {
           const f = env.carrier.landingFrame(this.pos.x, this.pos.z);
@@ -362,15 +420,34 @@
 
     syncModel(dt, time) {
       const m = this.model;
+      // oleo spring-damper (about 2.5 Hz, well damped); travel limited to about a third of a metre
+      if (dt) {
+        const k = 240, c = 22;
+        if (this.onGround || this.oleo > 0 || this.oleoV) {
+          const acc = -k * this.oleo - c * this.oleoV;
+          this.oleoV += acc * dt; this.oleo += this.oleoV * dt;
+          if (this.oleo > 0.35) { this.oleo = 0.35; this.oleoV = Math.min(0, this.oleoV); }
+          if (!this.onGround && this.oleo < 0) { this.oleo = 0; this.oleoV = 0; }
+          if (Math.abs(this.oleo) < 1e-4 && Math.abs(this.oleoV) < 1e-3) { this.oleo = 0; this.oleoV = 0; }
+        }
+      }
       m.position.copy(this.pos); m.quaternion.copy(this.quat);
+      // only models with modelled oleo legs drop on their gear (others would push the wheels into the ground)
+      if (m.userData.gearLegs) {
+        const o = clamp(this.oleo, -0.1, 0.35);
+        m.position.y -= o;
+        m.userData.gearLegs.forEach(g => { if (g.wheel) g.obj.position.y = g.y0 + o; else { g.obj.scale.y = Math.max(0.5, 1 - o / g.len); g.obj.position.y = g.y0 + o * 0.5; } });
+      }
       if (m.userData.gear) m.userData.gear.visible = this.gear;
       if (m.userData.hook) m.userData.hook.visible = this.hook;
       // afterburner plume: stage 0..1 above 85% throttle, only on aircraft that have reheat
-      const ab = this.ac.ab && this.fuel > 0 && !this.crashed ? W.clamp((this.throttle - 0.85) / 0.15, 0, 1) : 0;
+      const sp = this.spool === undefined ? this.throttle : this.spool;
+      const ab = this.ac.ab && this.fuel > 0 && !this.crashed && this.engRun ? W.clamp((sp - 0.85) / 0.15, 0, 1) : 0;
       this.abStage = (this.abStage || 0) + (ab - (this.abStage || 0)) * Math.min(1, (dt || 0.016) * (ab > (this.abStage || 0) ? 6 : 10));
       if (m.userData.flames) m.userData.flames.forEach(f => { f.visible = this.abStage > 0.02; if (W.setPlume) W.setPlume(f, this.abStage, this.mach, this.pos.y); });
-      if (m.userData.props) m.userData.props.forEach(p => { p.rotation.z += dt * (8 + this.throttle * 50); });
-      if (m.userData.propDisc) m.userData.propDisc.material.opacity = 0.1 + this.throttle * 0.22;
+      const run = this.engRun ? 1 : 0;
+      if (m.userData.props) m.userData.props.forEach(p => { p.rotation.z += dt * (8 + sp * 50) * (run || (this.propWind || 0)); });
+      if (m.userData.propDisc) m.userData.propDisc.material.opacity = run ? 0.1 + sp * 0.22 : 0;
     }
   }
   W.Plane = Plane;
@@ -493,21 +570,43 @@
         const burning = m.age > 0.35 && m.age < (m.burn || 6);
         if (m.age < 0.35) { m.vel.y -= 9.8 * dt; m.pos.addScaledVector(m.vel, dt); m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().sub(m.owner.fwd || m.vel)); continue; }
         if (m.glow) m.glow.visible = burning;
-        if (burning) m.speed = Math.min(m.vmax || 950, m.speed + 300 * dt); else m.speed -= (m.decel || 45) * dt;
-        if (m.age > (m.burn || 6) && m.speed < 220) m.target = null;
-        let dir = m.vel.clone().normalize();
+        // Missile flight: rocket thrust during the burn, then a coast on the speed it has. Drag grows
+        // with air density and speed squared, and every turn costs extra (induced) drag. How hard it can
+        // turn is limited by its structure and by the dynamic pressure on its fins, so a slow missile
+        // at height cannot follow a hard-turning target.
+        const MS = (W.MSL && W.MSL[m.kind]) || { thrust: 260, cd: 1.4e-4, vmin: 280 };
+        const rho = Math.exp(-Math.max(0, m.pos.y) / 8500);
+        let V = m.vel.length() || m.speed; const vh = m.vel.clone().divideScalar(V || 1);
+        const ag = (m.agility || 4) / 4;
+        const aMax = Math.min((m.kind === 'rad' ? 30 : 40) * 9.81 * ag, 1.1e-3 * rho * V * V * ag);
+        let aLat = new T.Vector3();
         if (m.target && this.seek) this.seek(m, dt);
-        if (m.target && m.target.isDecoy) {
-          const want = m.target.pos.clone().sub(m.pos).normalize();
-          dir.lerp(want, Math.min(1, dt * m.agility)).normalize();
-          if (m.pos.distanceTo(m.target.pos) < 25) { this.world.explosion(m.pos.clone(), 0.35); m.life = 0; }
-        } else if (m.target && m.target.alive) {
-          const lead = m.target.pos.clone().addScaledVector(m.target.vel || new T.Vector3(), Math.min(4, m.pos.distanceTo(m.target.pos) / m.speed));
-          const want = lead.sub(m.pos).normalize();
-          dir.lerp(want, Math.min(1, dt * m.agility)).normalize();
-          if (m.pos.distanceTo(m.target.pos) < 22) { onHit(m.target, 'missile', m.owner, m.pos.clone()); m.life = 0; }
+        const tg = m.target && (m.target.isDecoy || m.target.alive) ? m.target : null;
+        if (tg) {
+          // proportional navigation: turn at N times the rotation rate of the line of sight
+          let tp = tg.pos;
+          if (m.loft && !tg.isDecoy) { const dd = m.pos.distanceTo(tp); if (dd > 12000) tp = tp.clone().add(new T.Vector3(0, Math.min(9000, dd * 0.22), 0)); }
+          const r = tp.clone().sub(m.pos), vr = (tg.vel || new T.Vector3()).clone().sub(m.vel);
+          const om = new T.Vector3().crossVectors(r, vr).divideScalar(Math.max(1, r.lengthSq()));
+          aLat.crossVectors(om, m.vel).multiplyScalar(4);
+          aLat.y += 9.81; // hold up against gravity
+          aLat.addScaledVector(vh, -aLat.dot(vh));
+          if (aLat.length() > aMax) aLat.setLength(aMax);
+          // proximity fuze: closest approach during this step (a missile closing at Mach 4 covers over
+          // 20 m per frame, so checking only the end points would let it fly through the target)
+          const p0 = m.pos.clone().sub(tg.pos), vrel = m.vel.clone().sub(tg.vel || new T.Vector3());
+          const tmin = clamp(-p0.dot(vrel) / Math.max(1e-6, vrel.lengthSq()), 0, dt);
+          const dist = p0.addScaledVector(vrel, tmin).length();
+          if (tg.isDecoy) { if (dist < 25) { this.world.explosion(m.pos.clone(), 0.35); m.life = 0; } }
+          else if (dist < 22) { onHit(tg, 'missile', m.owner, m.pos.clone().addScaledVector(m.vel, tmin)); m.life = 0; }
         }
-        m.vel.copy(dir).multiplyScalar(m.speed);
+        const thrust = burning ? MS.thrust : 0;
+        const drag = MS.cd * rho * V * V + 300 * aLat.lengthSq() / (rho * V * V + 1);
+        m.vel.addScaledVector(vh, (thrust - drag) * dt).addScaledVector(aLat, dt);
+        m.vel.y -= 9.81 * dt;
+        m.speed = m.vel.length();
+        // out of energy: the fins no longer bite and the seeker gives up
+        if (m.age > (m.burn || 6) && m.speed < MS.vmin && m.target) { m.target = null; m.lost = m.lost || 'energy'; }
         m.pos.addScaledVector(m.vel, dt);
         m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().sub(m.vel));
         if (burning && Math.random() < 0.9) this.world.puff(m.pos.clone().addScaledVector(m.vel, -dt * 0.5), 0xeeeeee, 1.3, 3.2);

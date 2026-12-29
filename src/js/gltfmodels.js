@@ -12,36 +12,36 @@
   // noz: optional nozzle list [[x, y, z, r], ...] (metres, after normalising); otherwise automatic.
   const CFG = {
     T6: { nose: '-x', len: 10.16, ids: ['T6A', 'T6B', 'TEXANT1']  , pit: 1, eyeAt: [0, 0.85, -1.5] },
-    PREFECT: { nose: '+z', len: 9.1, ids: ['PREFECT', 'PREFECTI'] },
+    PREFECT: { nose: '+z', len: 9.1, ids: ['PREFECT', 'PREFECTI'] , surf: ['ail', 'stab', 'rud'] },
     PC7: { nose: '-x', len: 9.78, ids: ['PC7']  , pit: 1, eyeAt: [0, 0.85, -1.0] },
     T45: { nose: '-x', len: 11.99, ids: ['T45', 'T45I'] , pit: 1 },
-    T38: { nose: '-x', len: 14.14, ids: ['T38', 'T38I'] , noz: [[0.25,-0.11,7.0,0.22],[-0.25,-0.11,7.0,0.22]] , pit: 1 },
+    T38: { nose: '-x', len: 14.14, ids: ['T38', 'T38I'] , noz: [[0.25,-0.11,7.0,0.22],[-0.25,-0.11,7.0,0.22]] , pit: 1 , surf: ['stab'] },
     YAK130: { nose: '+z', len: 11.49, ids: ['YAK130', 'YAK130I', 'YAK130N'] , gen: [0, -0.02, -3.3], pg: { nose: 0.24, main: 0.6, half: 1.25 } },
-    F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  , gen: [0, 0.3, -3.55], pg: { nose: 0.29, main: 0.57, half: 1.18 } },
-    FA18: { nose: '+x', len: 18.31, ids: ['FA18E', 'EA18G'] , noz: [[0.6,-0.78,8.3,0.45],[-0.6,-0.78,8.3,0.45]]  , pit: 1, pg: { nose: 0.22, main: 0.6, half: 1.6, twinNose: 1 } },
-    F35: { nose: '+z', len: 15.6, ids: ['F35A', 'F35B', 'F35C', 'F35BRN'] , noz: [[0,0,7.3,0.6]] , gen: [0, 0.42, -4.3], pg: { nose: 0.27, main: 0.6, half: 1.7 } },
-    SU30: { nose: '+x', len: 21.9, ids: ['SU30MKI', 'SU30SM', 'SU30SMN'] , noz: [[1.37,-1.2,9.7,0.55],[-1.37,-1.2,9.7,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } },
-    SU35: { nose: '+x', len: 21.9, ids: ['SU35S', 'SU33'] , noz: [[1.18,-0.45,9.0,0.55],[-1.18,-0.45,9.0,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } },
-    RAFALE: { nose: '-x', len: 15.27, ids: ['RAFALE', 'RAFALEM'] , noz: [[0.51,-1.0,6.6,0.4],[-0.51,-1.0,6.6,0.4]], pg: { nose: 0.24, main: 0.6, half: 1.35, twinNose: 1 } },
-    F22: { nose: '-z', len: 18.92, ids: ['F22'] , noz: [[0.62,0,7.8,0.42],[-0.62,0,7.8,0.42]] , pit: 1 },
-    F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]], fold: [{ box: [1.3, 0.3, 4, -0.8, 2.3], minTop: 1.0, hinge: [0.62, -0.52], angle: 0.714, brake: true }] },
-    MIG29: { nose: '+x', len: 17.37, ids: ['MIG29UPG', 'MIG29K', 'MIG29KR'] , noz: [[0.87,-0.39,7.2,0.46],[-0.87,-0.39,7.2,0.46]]  , pit: 1, eyeAt: [0, 0.86, -3.05] },
-    M2000: { nose: '-x', len: 14.36, ids: ['M2000'] , noz: [[0,-0.15,7.3,0.48]]  , pit: 1, eyeAt: [0, 0.55, -2.5] },
+    F16: { nose: '+z', len: 15.06, ids: ['F16'] , noz: [[0,0.14,7.2,0.55]]  , gen: [0, 0.3, -3.55], pg: { nose: 0.29, main: 0.57, half: 1.18 } , surf: ['stab'] },
+    FA18: { nose: '+x', len: 18.31, ids: ['FA18E', 'EA18G'] , noz: [[0.6,-0.78,8.3,0.45],[-0.6,-0.78,8.3,0.45]]  , pit: 1, pg: { nose: 0.22, main: 0.6, half: 1.6, twinNose: 1 } , surf: ['rud'] },
+    F35: { nose: '+z', len: 15.6, ids: ['F35A', 'F35B', 'F35C', 'F35BRN'] , noz: [[0,0,7.3,0.6]] , gen: [0, 0.42, -4.3], pg: { nose: 0.27, main: 0.6, half: 1.7 } , surf: ['stab'] },
+    SU30: { nose: '+x', len: 21.9, ids: ['SU30MKI', 'SU30SM', 'SU30SMN'] , noz: [[1.37,-1.2,9.7,0.55],[-1.37,-1.2,9.7,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } , surf: ['ail'] },
+    SU35: { nose: '+x', len: 21.9, ids: ['SU35S', 'SU33'] , noz: [[1.18,-0.45,9.0,0.55],[-1.18,-0.45,9.0,0.55]], pg: { nose: 0.27, main: 0.6, half: 2.2, twinNose: 1 } , surf: ['ail', 'rud'] },
+    RAFALE: { nose: '-x', len: 15.27, ids: ['RAFALE', 'RAFALEM'] , noz: [[0.51,-1.0,6.6,0.4],[-0.51,-1.0,6.6,0.4]], pg: { nose: 0.24, main: 0.6, half: 1.35, twinNose: 1 } , surf: ['rud'] },
+    F22: { nose: '-z', len: 18.92, ids: ['F22'] , noz: [[0.62,0,7.8,0.42],[-0.62,0,7.8,0.42]] , pit: 1 , surf: ['ail', 'flp'] },
+    F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]], fold: [{ box: [1.3, 0.3, 4, -0.8, 2.3], minTop: 1.0, hinge: [0.62, -0.52], angle: 0.714, brake: true }] , surf: ['stab'] },
+    MIG29: { nose: '+x', len: 17.37, ids: ['MIG29UPG', 'MIG29K', 'MIG29KR'] , noz: [[0.87,-0.39,7.2,0.46],[-0.87,-0.39,7.2,0.46]]  , pit: 1, eyeAt: [0, 0.86, -3.05] , tailMax: 1.1 },
+    M2000: { nose: '-x', len: 14.36, ids: ['M2000'] , noz: [[0,-0.15,7.3,0.48]]  , pit: 1, eyeAt: [0, 0.55, -2.5] , surf: ['rud'] },
     TYPHOON: { nose: '+x', len: 15.96, ids: ['TYPHOON'] , noz: [[0.5,-0.17,7.0,0.33],[-0.5,-0.17,7.0,0.33]]  },
-    SR71: { nose: 'pca', hint: [-0.73, 0, -0.68], len: 32.74, ids: ['SR71'] , noz: [[4.45,0,16.0,0.62],[-4.45,0,16.0,0.62]] },
-    SU57: { nose: '+z', len: 20.1, ids: ['SU57'] , noz: [[1.42,0.26,8.7,0.52],[-1.42,0.26,8.7,0.52]]  , pit: 1, eyeAt: [0, 1.35, -4.3] },
+    SR71: { nose: 'pca', hint: [-0.73, 0, -0.68], len: 32.74, ids: ['SR71'] , noz: [[4.45,0,16.0,0.62],[-4.45,0,16.0,0.62]] , surf: ['evn'] },
+    SU57: { nose: '+z', len: 20.1, ids: ['SU57'] , noz: [[1.42,0.26,8.7,0.52],[-1.42,0.26,8.7,0.52]]  , pit: 1, eyeAt: [0, 1.35, -4.3] , tailMax: 1.1 },
     HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'], pg: { nose: 0.2, main: 0.57, half: 1.73 } },
     JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]], fold: [{ hx: 0.7, poly: [[-1.98, 0.98], [-2.5, 2.3], [-2.95, 2.3], [-3.3, 1.58], [-2.73, 0.98]], hinge: [1.0, -2.09], angle: -0.8 }] },
-    SU25: { nose: '-z', len: 15.53, ids: ['SU25'], gen: [0, 0.6, -4.2] },
+    SU25: { nose: '-z', len: 15.53, ids: ['SU25'], gen: [0, 0.6, -4.2] , surf: ['stab', 'rud'] },
     TU160: { nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
-    C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } },
-    C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } },
-    F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] },
-    TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] },
+    C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } , surf: ['stab', 'rud'] },
+    C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } , surf: ['stab'] },
+    F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1 },
+    TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] , surf: ['rud'] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
     // KC135: its lettering is modelled into the airframe and cannot be removed; uses the built-in shape
     MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
-    A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] },
+    A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] , surf: ['stab'] },
   };
   W.GLTF_CFG = CFG;
   const BY_ID = {}; Object.keys(CFG).forEach(k => CFG[k].ids.forEach(id => { BY_ID[id] = k; }));
@@ -311,12 +311,12 @@
     const groundY = Math.min(aM - legLen - 2 * r, bb.min.y - 0.18);
     const parts = [];
     const wheel = (rad, w, x, y, z) => {
-      const grp = new T.Group(); grp.position.set(x, y, z);
+      const grp = new T.Group(); grp.position.set(x, y, z); grp.userData.wheel = 1;
       const ty = new T.Mesh(new T.TorusGeometry(rad * 0.72, rad * 0.28, 10, 22), M.tyre); ty.rotation.y = Math.PI / 2; ty.scale.set(1, 1, w / (rad * 0.56)); grp.add(ty);
       const hb = new T.Mesh(new T.CylinderGeometry(rad * 0.48, rad * 0.48, w * 0.8, 16), M.hub); hb.rotation.z = Math.PI / 2; grp.add(hb);
       return grp;
     };
-    const leg = (x, yTop, yBot, z, rad) => { const h = Math.max(0.05, yTop - yBot); const m = new T.Mesh(new T.CylinderGeometry(rad, rad * 1.15, h, 10), M.leg); m.position.set(x, yBot + h / 2, z); return m; };
+    const leg = (x, yTop, yBot, z, rad) => { const h = Math.max(0.05, yTop - yBot); const m = new T.Mesh(new T.CylinderGeometry(rad, rad * 1.15, h, 10), M.leg); m.position.set(x, yBot + h / 2, z); m.userData.leg = h; return m; };
     const wy = groundY + r, wny = groundY + rn;
     if (g.cargo) {
       // tandem main wheels in fairings low on the fuselage sides
@@ -342,6 +342,167 @@
     else parts.push(wheel(rn, rn * 0.55, 0, wny, zN));
     parts.forEach(o => { o.name = 'gear_model'; o.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); root.add(o); });
     return { parts, groundY };
+  }
+
+  // ---------------- moving control surfaces ----------------
+  // The models are single meshes, so ailerons, flaps, elevators (or all-moving stabilators), elevons
+  // and rudders are found by shape: strips along the trailing edges of the wing, the horizontal tail
+  // and the fins. Their triangles are cut out into meshes hung from a hinge line, and turned with
+  // the pilot's controls in flight.
+  function pct(a, q) { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.max(0, Math.floor(q * (s.length - 1))))]; }
+  function splitSurfaces(root, bb, meta, cfg) {
+    // only where the shape analysis was checked on the model (cfg.surf lists the surfaces that came out right)
+    if (!cfg.surf || !cfg.surf.length) return [];
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3();
+    const L = bb.max.z - bb.min.z, H = bb.max.y - bb.min.y, semi = (bb.max.x - bb.min.x) / 2, zc = (bb.min.z + bb.max.z) / 2;
+    const skip = new Set(); (meta.gear || []).forEach(o => o.traverse(q => skip.add(q))); (meta.props || []).forEach(o => skip.add(o)); (meta.plumes || []).forEach(o => skip.add(o));
+    const meshes = []; root.traverse(o => { if (!o.isMesh || skip.has(o) || !o.geometry.attributes.position) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (m && (m.transparent || /glass|canop/i.test(m.name || ''))) return; meshes.push(o); });
+    // all vertices in model space
+    const V = [];
+    const data = meshes.map(o => {
+      const P = o.geometry.attributes.position, M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), pos = new Array(P.count);
+      for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); pos[k] = v.clone(); if (k % 2 === 0) V.push(pos[k]); }
+      return { o, M, pos };
+    });
+    const rear = bb.max.z - L * 0.3;
+    // ---- wing: trailing-edge line, chord and mid-plane height by spanwise station
+    const bins = 10, st = [];
+    for (let b = 0; b < bins; b++) {
+      const x0 = semi * (0.12 + 0.86 * b / bins), x1 = semi * (0.12 + 0.86 * (b + 1) / bins);
+      const pts = V.filter(p => Math.abs(p.x) >= x0 && Math.abs(p.x) < x1);
+      if (pts.length < 12) { st.push(null); continue; }
+      const ym = pct(pts.map(p => p.y), 0.5);
+      const thin = pts.filter(p => Math.abs(p.y - ym) < Math.max(0.25, H * 0.12));
+      if (thin.length < 8) { st.push(null); continue; }
+      st.push({ x: (x0 + x1) / 2, y: ym, le: pct(thin.map(p => p.z), 0.03), te: pct(thin.map(p => p.z), 0.97) });
+    }
+    // ---- horizontal tail: thin, flat surfaces in the rear third outside the fuselage
+    const tailPts = V.filter(p => p.z > bb.max.z - L * 0.22 && Math.abs(p.x) > semi * 0.14);
+    let tail = null;
+    if (tailPts.length > 30) {
+      const yt = pct(tailPts.map(p => p.y), 0.35);
+      const flat = tailPts.filter(p => Math.abs(p.y - yt) < Math.max(0.2, H * 0.08));
+      const tsemi = pct(flat.map(p => Math.abs(p.x)), 0.98);
+      if (flat.length > 20 && tsemi > semi * 0.22 && tsemi < semi * (cfg.tailMax || 0.85) && !cfg.tailless) tail = { y: yt, semi: tsemi, le: pct(flat.map(p => p.z), 0.04), te: pct(flat.map(p => p.z), 0.99) };
+    }
+    // a wing station is real wing only ahead of the tail (or anywhere, on a tailless delta)
+    st.forEach((s, i) => { if (s && tail && Math.abs(s.x) < tail.semi * 1.05 && s.te > tail.le - 0.2) st[i] = null; });
+    const stAt = ax => { let best = null, bd = 1e9; st.forEach(s => { if (s && Math.abs(s.x - ax) < bd) { bd = Math.abs(s.x - ax); best = s; } }); return bd < semi * 0.2 ? best : null; };
+    // ---- fins: tall surfaces above the fuselage in the rear
+    const yTop = bb.min.y + H * 0.62;
+    const finPts = V.filter(p => p.z > rear - L * 0.05 && p.y > yTop);
+    const fins = [];
+    if (finPts.length > 20) {
+      const xs = finPts.map(p => p.x), xm = pct(xs.map(Math.abs), 0.5);
+      const twin = xm > semi * 0.07;
+      const groups = twin ? [finPts.filter(p => p.x > 0), finPts.filter(p => p.x < 0)] : [finPts];
+      groups.forEach(g => {
+        if (g.length < 15) return;
+        const yb = pct(g.map(p => p.y), 0.05), yt2 = pct(g.map(p => p.y), 0.97);
+        const lo = g.filter(p => p.y < yb + (yt2 - yb) * 0.3), hi = g.filter(p => p.y > yb + (yt2 - yb) * 0.7);
+        if (lo.length < 4 || hi.length < 4) return;
+        const f = { side: twin ? Math.sign(g[0].x) : 0, xlo: pct(lo.map(p => p.x), 0.5), xhi: pct(hi.map(p => p.x), 0.5), ylo: yb + (yt2 - yb) * 0.12, yhi: yb + (yt2 - yb) * 0.9,
+          telo: pct(lo.map(p => p.z), 0.97), lelo: pct(lo.map(p => p.z), 0.03), tehi: pct(hi.map(p => p.z), 0.97), lehi: pct(hi.map(p => p.z), 0.03) };
+        fins.push(f);
+      });
+    }
+    const delta = !tail;
+    // ---- classify each vertex; a triangle moves when all three corners fall in the same surface
+    const cls = p => {
+      const ax = Math.abs(p.x), side = Math.sign(p.x) || 1;
+      // rudder: aft strip of a fin
+      for (let i = 0; i < fins.length; i++) {
+        const f = fins[i];
+        if (p.y < f.ylo || p.y > f.yhi) continue;
+        const k = (p.y - f.ylo) / (f.yhi - f.ylo), fx = f.xlo + (f.xhi - f.xlo) * k;
+        if (Math.abs(p.x - fx) > 0.35) continue;
+        const te = f.telo + (f.tehi - f.telo) * k, le = f.lelo + (f.lehi - f.lelo) * k, c = te - le;
+        if (c > 0.3 && p.z > te - c * 0.3) return 'rud' + i;
+      }
+      // all-moving tail
+      if (tail && p.z > tail.le - 0.05 && ax > semi * 0.15 && ax <= tail.semi * 1.02 && Math.abs(p.y - tail.y) < Math.max(0.22, H * 0.09)) return side > 0 ? 'stabR' : 'stabL';
+      // wing trailing edge: ailerons outboard, flaps inboard (elevons all along on a delta)
+      const s = stAt(ax); if (!s) return null;
+      const c = s.te - s.le; if (c < 0.4) return null;
+      if (Math.abs(p.y - s.y) > Math.max(0.12, c * 0.07)) return null;
+      if (p.z < s.te - c * 0.24) return null;
+      if (delta) return ax > semi * 0.2 && ax < semi * 0.92 ? (side > 0 ? 'evnR' : 'evnL') : null;
+      if (ax > semi * 0.6 && ax < semi * 0.93) return side > 0 ? 'ailR' : 'ailL';
+      if (ax > semi * 0.2 && ax < semi * 0.56) return side > 0 ? 'flpR' : 'flpL';
+      return null;
+    };
+    // pass 1: classify triangles, measure the area each surface would get
+    const per = [], area = {};
+    const triA = (p, q, r) => new T.Vector3().subVectors(q, p).cross(new T.Vector3().subVectors(r, p)).length() / 2;
+    data.forEach(D => {
+      const gm = D.o.geometry, idx = gm.index ? gm.index.array : null, n = idx ? idx.length / 3 : gm.attributes.position.count / 3;
+      const vi = (t, j) => idx ? idx[t * 3 + j] : t * 3 + j;
+      const cache = new Map(); const cv = k => { let r = cache.get(k); if (r === undefined) { r = cls(D.pos[k]); cache.set(k, r); } return r; };
+      const moved = {}, keep = [];
+      for (let t = 0; t < n; t++) {
+        const a = vi(t, 0), b = vi(t, 1), c = vi(t, 2), ka = cv(a);
+        if (ka && ka === cv(b) && ka === cv(c)) { (moved[ka] || (moved[ka] = [])).push(a, b, c); area[ka] = (area[ka] || 0) + triA(D.pos[a], D.pos[b], D.pos[c]); }
+        else keep.push(a, b, c);
+      }
+      per.push({ D, moved, keep });
+    });
+    // a surface is kept only when the cut-out has about the area such a surface should have (both
+    // skins): a few slivers, or a chunk far bigger than the strip, mean the shape was not understood
+    const expect = k => {
+      const chordAt = x => { const s = stAt(x); return s ? s.te - s.le : 0; };
+      if (k.indexOf('rud') === 0) { const f = fins[+k.slice(3)]; return f ? (f.yhi - f.ylo) * 0.3 * ((f.telo - f.lelo) + (f.tehi - f.lehi)) / 2 * 2 : 0; }
+      if (k.indexOf('stab') === 0) return tail ? (tail.semi - semi * 0.15) * (tail.te - tail.le) * 0.65 * 2 : 0;
+      const r = k.indexOf('ail') === 0 ? [0.6, 0.93] : k.indexOf('flp') === 0 ? [0.2, 0.56] : [0.2, 0.92];
+      const c = (chordAt(semi * r[0]) + chordAt(semi * r[1])) / 2;
+      return semi * (r[1] - r[0]) * c * 0.24 * 2;
+    };
+    const okKey = {};
+    Object.keys(area).forEach(k => { const e = expect(k), r = e > 0 ? area[k] / e : 0; okKey[k] = r > 0.35 && r < 2.2 && (!cfg.surf || cfg.surf.indexOf(k.replace(/[RL0-9]$/, '').replace(/\d$/, '')) >= 0); });
+    // left and right surfaces go together or not at all
+    Object.keys(okKey).forEach(k => { if (/[RL]$/.test(k)) { const o = k.slice(0, -1) + (k.endsWith('R') ? 'L' : 'R'); if (!okKey[o]) okKey[k] = false; } });
+    const groups = {};
+    per.forEach(({ D, moved, keep }) => {
+      const keys = Object.keys(moved).filter(k => okKey[k]);
+      if (!keys.length) return;
+      const kept = keep.slice(); Object.keys(moved).forEach(k => { if (!okKey[k]) kept.push(...moved[k]); });
+      const gm = D.o.geometry, kg = gm.clone(); kg.setIndex(kept); D.o.geometry = kg;
+      keys.forEach(k => { (groups[k] || (groups[k] = [])).push({ o: D.o, M: D.M, geo: compactGeometry(gm, moved[k]) }); });
+    });
+    meta.surfArea = Object.keys(area).map(k => k + ':' + (area[k] / Math.max(1e-6, expect(k))).toFixed(2) + (okKey[k] ? '' : 'x')).join(' ');
+    // hinge lines
+    const out = [];
+    const hinge = k => {
+      const side = /R$/.test(k) ? 1 : -1;
+      if (k.indexOf('rud') === 0) {
+        const f = fins[+k.slice(3)]; if (!f) return null;
+        const a = new T.Vector3(f.xlo, f.ylo, f.telo - (f.telo - f.lelo) * 0.3), b = new T.Vector3(f.xhi, f.yhi, f.tehi - (f.tehi - f.lehi) * 0.3);
+        return { t: 'rud', side: 0, a, ax: b.sub(a).normalize() };
+      }
+      if (k.indexOf('stab') === 0) {
+        const piv = tail.le + (tail.te - tail.le) * 0.45;
+        return { t: 'stab', side, a: new T.Vector3(side * semi * 0.15, tail.y, piv), ax: new T.Vector3(1, 0, 0) };
+      }
+      const r = k.indexOf('ail') === 0 ? [0.62, 0.9] : k.indexOf('flp') === 0 ? [0.24, 0.54] : [0.24, 0.9];
+      const s0 = stAt(semi * r[0]), s1 = stAt(semi * r[1]); if (!s0 || !s1) return null;
+      const h = s => new T.Vector3(s.x, s.y, s.te - (s.te - s.le) * 0.24);
+      const a = h(s0), b = h(s1); if (side < 0) { a.x = -a.x; b.x = -b.x; }
+      // axis pointing to the right (+x) on both sides, so a positive angle is trailing edge down
+      const ax = (side > 0 ? b.clone().sub(a) : a.clone().sub(b)).normalize();
+      return { t: k.slice(0, 3) === 'ail' ? 'ail' : k.slice(0, 3) === 'flp' ? 'flp' : 'evn', side, a: side > 0 ? a : b, ax };
+    };
+    Object.keys(groups).forEach(k => {
+      const hg = hinge(k); if (!hg) { groups[k].forEach(g => { /* put back */ const o = g.o; const old = o.geometry; void old; }); return; }
+      const piv = new T.Group(); piv.name = 'surf_' + k; piv.position.copy(hg.a);
+      piv.userData.surf = { t: hg.t, side: hg.side, ax: hg.ax.toArray() };
+      groups[k].forEach(g => {
+        const m = new T.Mesh(g.geo, g.o.material); m.castShadow = g.o.castShadow; m.receiveShadow = true;
+        new T.Matrix4().makeTranslation(-hg.a.x, -hg.a.y, -hg.a.z).multiply(g.M).decompose(m.position, m.quaternion, m.scale);
+        piv.add(m);
+      });
+      root.add(piv); out.push(piv);
+    });
+    return out;
   }
 
   W.loadModels = async function (onProgress) {
@@ -373,6 +534,7 @@
           const hit = new T.Raycaster(new T.Vector3(0, 60, zb), new T.Vector3(0, -1, 0), 0, 120).intersectObject(root, true).find(h => h.object.isMesh && !(h.object.material && h.object.material.transparent));
           meta.beacon = new T.Vector3(0, hit ? hit.point.y + 0.06 : meta.height * 0.3, zb);
         }
+        try { meta.surfaces = splitSurfaces(root, bb, meta, cfg); } catch (e) { console.warn('surfaces ' + k, e); meta.surfaces = []; }
         if (cfg.pg) {
           // gear modelled here: nothing of the airframe itself is hidden when it retracts
           const pg = buildGear(root, bb, cfg);
@@ -469,6 +631,12 @@
     // a modelled speed brake (folded closed at load) opens back about its hinge in flight
     const sb = []; m.traverse(o => { if (o.userData.sbHinge) sb.push({ obj: o, hinge: new T.Vector3().copy(o.userData.sbHinge), angle: o.userData.sbAngle, pos0: o.position.clone(), quat0: o.quaternion.clone() }); });
     if (sb.length) grp.userData.sbParts = sb;
+    // control surfaces: each hangs from its hinge line
+    const surf = []; m.traverse(o => { if (o.userData.surf) surf.push({ obj: o, t: o.userData.surf.t, side: o.userData.surf.side, ax: new T.Vector3().fromArray(o.userData.surf.ax) }); });
+    if (surf.length) grp.userData.surfaces = surf;
+    // oleo legs shorten as the gear takes the weight
+    const legs = []; m.traverse(o => { if (o.userData.leg) legs.push({ obj: o, len: o.userData.leg, y0: o.position.y }); else if (o.userData.wheel) legs.push({ obj: o, wheel: true, y0: o.position.y }); });
+    if (legs.length) grp.userData.gearLegs = legs;
     return grp;
   };
 })();

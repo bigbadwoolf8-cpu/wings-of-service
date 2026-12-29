@@ -87,6 +87,7 @@
       if (lo.fuel !== 1) this.plane.fuel = Math.min(this.plane.fuel * lo.fuel, lo.fuel);
       W.Combat.start(this);
       W.GFX.start(this);
+      if (W.Realism) W.Realism.start(this);
       ['onTouchdown', 'onKill', 'onLiftoff', 'onLeftDeck', 'onLaunched', 'onSimHit', 'onPlayerHit', 'onBomb'].forEach(k => {
         if (typeof opts.mission[k] === 'function') ctx[k] = (...a) => opts.mission[k](ctx, ...a);
       });
@@ -273,7 +274,8 @@
       if (W.Physio.blocksInput(this)) { inp = Object.assign({}, inp, { pitch: 0, roll: 0, yaw: 0, fire: false }); }
       const steps = this.timeScale > 1 ? this.timeScale * 2 : 2;
       const sdt = dt * (this.timeScale) / steps;
-      const env = { wind: this.world.wind, surface: (x, z) => this.world.surfaceAt(x, z), carrier: this.world.carrier, fuelScale: this.opts.mission.fuelScale || 1 };
+      const air = W.Realism ? W.Realism.env(this, dt * this.timeScale) : {};
+      const env = { wind: this.world.wind, surface: (x, z) => this.world.surfaceAt(x, z), carrier: this.world.carrier, fuelScale: this.opts.mission.fuelScale || 1, gust: air.gust, turbRate: air.rate };
       for (let i = 0; i < steps; i++) {
         if (!this.ended || !this.plane.crashed) this.plane.step(sdt, inp, env);
         if (this.world.carrier) this.world.carrier.update(sdt);
@@ -282,6 +284,7 @@
       this.missionTime += gdt;
       this.plane.syncModel(gdt, 0);
       if (W.Maneuver) W.Maneuver.update(this, gdt);
+      if (W.Realism) W.Realism.update(this, gdt);
       this.ais.forEach(a => { if (a.alive && a.update) a.update(gdt); if (a.alive) a.step(gdt); });
       const allTargets = this.targets.concat(this.ais).concat([this.playerTarget()]);
       this.weapons.update(gdt, allTargets, (t, kind, owner, at) => this.onHit(t, kind, owner, at));
@@ -305,7 +308,13 @@
         if (performance.now() - this.endAt > (this.plane.crashed ? 3500 : 2500) && !this.endShown) { this.endShown = true; this.showEnd(); }
       }
       if (noRender) { this.world.update(gdt, this.plane.pos, this.plane); return; }
-      W.audio.engine(this.plane.throttle, this.plane.ac.prop, this.plane.V, this.plane.ac.ab && this.plane.throttle > 0.86, !this.plane.crashed && this.plane.fuel > 0, { heavy: (this.plane.ac.engines || 1) > 1, inside: this.camMode === 1 });
+      {
+        // the engine sound follows the engine itself (spool), not the lever; a cold engine is silent
+        // apart from the start: cranking whine, then the light-off
+        const Pl = this.plane, st = this.startup, starting = st && st.busy && st.phase === 'eng';
+        const sp = starting ? st.rpm * 0.5 : (Pl.spool === undefined ? Pl.throttle : Pl.spool);
+        W.audio.engine(sp, Pl.ac.prop, Pl.V, Pl.ac.ab && sp > 0.86, !Pl.crashed && Pl.fuel > 0 && (Pl.engRun || starting), { heavy: (Pl.ac.engines || 1) > 1, inside: this.camMode === 1, q: 0.5 * Math.exp(-Pl.pos.y / 8500) * Pl.V * Pl.V, alpha: Pl.alpha, sb: Pl.speedBrake || 0, gear: Pl.gear && !Pl.onGround });
+      }
       let warn = null;
       if (!this.plane.onGround && !this.plane.crashed) {
         const agl = this.plane.pos.y - this.world.groundHeight(this.plane.pos.x, this.plane.pos.z);
@@ -334,7 +343,9 @@
       if (P && !P.onGround && this.camMode !== 2) { const agl = P.pos.y - this.world.groundHeight(P.pos.x, P.pos.z); motion = W.clamp((P.V - 110) / 260, 0, 1) * (0.6 + 0.4 * (1 - W.clamp(agl / 600, 0, 1))) * 0.9; }
       const now = performance.now(); this._gfxDt = this._gfxLast ? (now - this._gfxLast) / 1000 : 1 / 60; this._gfxLast = now;
       if (W.GFX) W.GFX.beforeRender(this);
+      O.nvg = !!this.nvg;
       this.post.render(this.world.scene, this.camera, this.world.atm, S.godRays || 'low', this.world, motion);
+      if (W.Realism) W.Realism.renderTGP(this);
     }
     playerTarget() {
       const P = this.plane;
@@ -362,6 +373,10 @@
         else if (!hydOK) this.hud.message('No hydraulic pressure: speed brake inoperative', W.HUDCOL.AMBER, 2);
         else { P.sbTarget = P.sbTarget > 0.5 ? 0 : 1; W.audio.blip(P.sbTarget ? 330 : 260, 0.12, 0.08); }
       }
+      if (I.action('startup') && W.Realism) { if (this.startup && !this.startup.done) W.Realism.startupNext(this); else this.hud.message('Engines are running', W.HUDCOL.GREEN, 2); }
+      if (I.action('antiIce')) { P.antiIce = !P.antiIce; W.audio.clunk(); this.hud.message(P.antiIce ? 'Anti-ice on (engine and airframe)' : 'Anti-ice off', W.HUDCOL.CYAN, 2); }
+      if (I.action('nvg')) { this.nvg = !this.nvg; W.audio.blip(this.nvg ? 1600 : 900, 0.15, 0.06); this.hud.message(this.nvg ? 'Night-vision goggles down' : 'Goggles up', W.HUDCOL.GREEN, 2); }
+      if (I.action('tgp')) { this.tgp = !this.tgp; this.hud.message(this.tgp ? 'Targeting pod: ' + (this.lockTarget ? 'tracking the designated target' : 'boresight, designate a target with ' + W.keyName('target')) : 'Targeting pod off', W.HUDCOL.CYAN, 3); }
       if (I.action('psm')) {
         if (!P.tvc) this.hud.message('This aircraft has no thrust vectoring', W.HUDCOL.AMBER, 2);
         else {
@@ -432,14 +447,20 @@
       this.ccip = (this.weaponSel === 'bomb' && !P.onGround) ? this.weapons.predictImpact(P.pos, P.vel) : (this.weaponSel === 'gun' && t.ground && dist < 3000 ? this.weapons.predictImpact(P.pos, P.vel.clone().addScaledVector(P.fwd, 1000)) : null);
       this.gunCue = (this.weaponSel === 'gun' && !t.ground && dist < 1500) ? t.pos.clone().addScaledVector(t.vel || new T.Vector3(), dist / 1000) : null;
     }
-    fireSelected() {
+    fireSelected(auto) {
       const P = this.plane;
       if (P.onGround || this.ended) return;
+      // CCRP: with a designated ground target ahead, the button arms the release and the computer
+      // drops the bomb when its fall carries it onto the target
+      if (!auto && this.weaponSel === 'bomb' && this.ammo.bombs > 0 && W.Realism) {
+        const c = W.Realism.ccrp(this);
+        if (c && c.along > 60 && c.tRel < 40) { this.ccrpArmed = !this.ccrpArmed; this.hud.message(this.ccrpArmed ? 'CCRP release armed: fly the steering line, the bomb goes automatically' : 'CCRP release cancelled', W.HUDCOL.AMBER, 3); return; }
+      }
       if (this.weaponSel === 'aam') {
         const k = this.aamKind;
         if (this.ammo[k] <= 0) return this.hud.message('No ' + (k === 'mrm' ? 'radar' : 'IR') + ' missiles left', W.HUDCOL.AMBER, 2);
         if (!this.lockTarget || this.lockT < 1.2) return this.hud.message(k === 'mrm' ? (this.radarOn ? 'No radar lock: target inside 36 km and the radar cone' : 'Radar is silent: press ' + W.keyName('radar') + ' for a radar-missile lock') : 'No IR lock: get within 5.5 km, target in the seeker circle and clear of cloud', W.HUDCOL.AMBER, 3);
-        this.ammo[k]--; { const from = this.hideStore('aam'); W.EW.launch(this, P, this.lockTarget, k === 'mrm' ? 'rad' : 'ir', { from }); } this.metrics.shots++; this.app.input.rumble(0.5, 200); this.ctx.say(k === 'mrm' ? 'Fox three!' : 'Fox two!', false); W.audio.burst(0.8, 0.25, 600);
+        this.ammo[k]--; P.storeReleased(k); { const from = this.hideStore('aam'); W.EW.launch(this, P, this.lockTarget, k === 'mrm' ? 'rad' : 'ir', { from }); } this.metrics.shots++; this.app.input.rumble(0.5, 200); this.ctx.say(k === 'mrm' ? 'Fox three!' : 'Fox two!', false); W.audio.burst(0.8, 0.25, 600);
       } else if (this.weaponSel === 'bomb') {
         if (this.ammo.bombs <= 0) return this.hud.message('No bombs left', W.HUDCOL.AMBER, 2);
         let tgt = this.lockTarget && this.lockTarget.ground ? this.lockTarget : null;
@@ -447,7 +468,7 @@
         const lased = this.laseTarget && this.laseTarget.alive ? this.laseTarget : null;
         if (!tgt && lased) tgt = lased;
         const guided = this.opts.ac.guided && tgt && P.pos.distanceTo(tgt.pos) < Math.max(4000, P.pos.y * 4 + P.V * 20) * (tgt === lased ? 1.6 : 1);
-        this.ammo.bombs--; { const from = this.hideStore('bomb'); this.weapons.dropBomb(P, tgt, guided, from); } this.metrics.shots++; this.app.input.rumble(0.3, 120);
+        this.ammo.bombs--; P.storeReleased('bomb'); { const from = this.hideStore('bomb'); this.weapons.dropBomb(P, tgt, guided, from); } this.metrics.shots++; this.app.input.rumble(0.3, 120);
         this.hud.message(guided ? 'Weapon away, guiding' : 'Bomb away', W.HUDCOL.CYAN, 2);
         if (this.ctx.onBomb) this.ctx.onBomb(guided, tgt);
       }
@@ -587,7 +608,7 @@
     }
     stop(result) {
       if (this.atc) { this.atc.dispose(); this.atc = null; }
-      W.Combat.stop(this); W.GFX.stop(this); if (this.ctx && this.ctx.battle) this.ctx.battle.dispose();
+      W.Combat.stop(this); W.GFX.stop(this); if (W.Realism) W.Realism.stop(this); { const fr = document.getElementById('frost'); if (fr) fr.style.opacity = 0; } if (this.ctx && this.ctx.battle) this.ctx.battle.dispose();
       { const el = document.getElementById('cloudfog'); if (el) el.style.opacity = 0; }
       this.running = false; this.paused = false;
       this.app.input.active = false; this.app.input.release(); this.app.input.onLockLost = null;

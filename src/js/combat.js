@@ -250,6 +250,8 @@
       o = o || {};
       const m = f.weapons.fireMissile(owner, target, o.agility || (kind === 'ir' ? 4 : 2.8), o.from);
       m.kind = kind; m.burn = kind === 'rad' ? 9 : 5.5; m.vmax = kind === 'rad' ? 1250 : 950; m.life = kind === 'rad' ? 45 : 18; m.decel = kind === 'rad' ? 22 : 45;
+      // long radar shots climb first (lofting) and dive onto the target from above, through thinner air
+      if (kind === 'rad' && target && owner.pos.distanceTo(target.pos) > 20000) m.loft = true;
       if (o.launcher) m.launcher = o.launcher;
       if (o.hostile) m.hostile = true;
       if (o.ccm) m.ccm = o.ccm;
@@ -360,6 +362,8 @@
     b.retarget = 0; b.tracking = false;
     const f = ctx.f;
     b.update = function (dt) {
+      // fly on the full flight model (enabled on the first update, after the mission has placed it)
+      if (!this.phys && f.settings.aiPhysics !== false && W.AIPhys && !this.noPhys) W.AIPhys.enable(this, f);
       // missile inbound?
       const inbound = f.weapons.missiles.find(m => m.target === this && !m.hostile && m.pos.distanceTo(this.pos) < 5500);
       if (inbound) {
@@ -387,7 +391,13 @@
       }
       const d = P.pos.distanceTo(this.pos);
       this.tracking = d < 30000;
-      this.flyToward(P.pos.clone().addScaledVector(P.vel || new T.Vector3(), Math.min(2, d / 800)), spd, dt);
+      if (this.phys && d < 15000) {
+        // dogfight: basic fighter manoeuvres on the real flight model
+        const m = W.AIPhys.bfm(this, P, f); this.bfmMode = m.mode;
+        this.flyToward(m.aim, m.speed, dt);
+        // guns defence: a nose-on attacker close behind gets flares and a jink
+        if (m.mode === 'break' && d < 1500 && this.cm > 0 && Math.random() < dt * 0.3) { this.cm--; W.EW.dropDecoys(f, this, 'flare'); }
+      } else this.flyToward(P.pos.clone().addScaledVector(P.vel || new T.Vector3(), Math.min(2, d / 800)), spd, dt);
       const ang = Math.acos(clamp(P.pos.clone().sub(this.pos).normalize().dot(this.fwd), -1, 1));
       this.mslT -= dt;
       const isP = P.isPlayer;

@@ -154,7 +154,7 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
-      const ver = 'Version 3.6';
+      const ver = 'Version 3.7';
       let pilot = '';
       if (latest) {
         const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
@@ -314,7 +314,7 @@
         ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / flares and chaff', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · comms menu (wingmen, radar, fire handle)', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu'], ['Look around (cockpit view)', 'Right stick']
       ] : [
         ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
-        ['Gear · flaps', 'G · F'], ['Wheel brakes (ground) · speed brake (air)', 'B'], ['Thrust vectoring PSM mode (Su-57, Su-30, Su-35, F-22)', '\\'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
+        ['Gear · flaps', 'G · F'], ['Wheel brakes (ground) · speed brake (air)', 'B'], ['Thrust vectoring PSM mode (Su-57, Su-30, Su-35, F-22)', '\\'], ['Night-vision goggles · targeting pod', '; · /'], ['Anti-ice · cold start next step', "' · Home"], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
         ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Flares · chaff', 'L · O'], ['Radar on / silent · fire handle', 'I · Y'], ['Comms menu: wingmen orders, AWACS', 'Tab, then 1–0'], ['Wingmen: attack · engage · rejoin · cover', 'F1 · F2 · F3 · F4'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Move the mouse (captive mouse) or hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
       ];
       return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
@@ -664,19 +664,23 @@
       const axSel = k => bindBox('joy', k, J[k], 'axis');
       const btnSel = k => bindBox('joyb', k, J[k], 'button');
       const inv = k => '<label class="chk"><input type="checkbox" data-inv="' + k + '" ' + (J[k] ? 'checked' : '') + '> invert</label>';
-      const padNames = { fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Comms menu', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)', psm: 'Thrust vectoring (PSM)' };
+      const padNames = { fire: 'Gun', weapon: 'Weapon', flaps: 'Flaps', gear: 'Gear', brake: 'Brakes', hook: 'Hook', camera: 'Camera', pause: 'Pause', weaponCycle: 'Change weapon', wingCycle: 'Comms menu', launch: 'Launch', nozzle: 'Nozzles / flares', target: 'Target', drop: 'Drop', lights: 'Flares (extra)', psm: 'Thrust vectoring (PSM)', nvg: 'Night-vision goggles', tgp: 'Targeting pod', startup: 'Start-up next step', antiIce: 'Anti-ice' };
       const tab = this.setTab || 'flight';
       this.bg = 'brief';
       this.show(`
-        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.6</div></div>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.7</div></div>
         <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
 
         <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>
           <div class="card sec"><h3>Flight physics &amp; handling</h3><div class="form">
             <label>Flight model mode <select id="fm"><option value="arcade">Arcade</option><option value="sim">Full simulation</option></select></label>
             <label class="chk">Blackout, redout and G-LOC (full simulation) <input type="checkbox" id="gloc" ${S.gloc !== false ? 'checked' : ''}></label>
+            <label>Turbulence, wind shear and wake <select id="turb"><option value="on">Normal</option><option value="strong">Strong</option><option value="off">Off</option></select></label>
+            <label class="chk">Cold start: battery, APU and engine start before taxi <input type="checkbox" id="coldstart" ${S.coldStart ? 'checked' : ''}></label>
+            <label class="chk">Enemy fighters fly on the full flight model (energy and BFM tactics) <input type="checkbox" id="aiphys" ${S.aiPhysics !== false ? 'checked' : ''}></label>
           </div></div>
           <div class="card sec"><h3>Instruments &amp; guidance</h3><div class="form">
+            <label>Approach controller on the ILS <select id="appctl"><option value="weather">In bad weather and at night</option><option value="always">Every approach</option><option value="off">Off</option></select></label>
             <label>Flight-path guide hoops <select id="guide"><option value="early">First sorties</option><option value="always">Every sortie</option><option value="off">Off</option></select></label>
             <label>Flight data units <select id="units"><option value="metric">Metric</option><option value="imperial">Imperial (kt/ft)</option></select></label>
             <label class="chk">First person inside the modelled cockpit <input type="checkbox" id="pitview"></label>
@@ -748,7 +752,7 @@
 
         <div class="setfoot"><button class="btn" id="defaults">Default settings</button><div class="row" style="margin:0"><button class="btn" id="cancel">Cancel / discard</button><button class="btn primary" id="save">Apply &amp; save changes</button></div></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#vclouds').value = S.volClouds || 'auto'; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
+      r.querySelector('#quality').value = S.quality; r.querySelector('#turb').value = S.turbulence === false ? 'off' : S.turbulence === 'strong' ? 'strong' : 'on'; r.querySelector('#appctl').value = S.approachControl || 'weather'; r.querySelector('#vclouds').value = S.volClouds || 'auto'; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
       const panes = () => { const t = this.setTab || 'flight'; r.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.dataset.pane === t)); r.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); };
       r.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { this.setTab = b.dataset.tab; panes(); }));
       panes();
@@ -791,7 +795,7 @@
       this.on('#save', async () => {
         clearInterval(id);
         S.volClouds = r.querySelector('#vclouds').value; S.bloom = r.querySelector('#bloom').checked; S.motionBlur = r.querySelector('#mblur').checked; S.reflections = r.querySelector('#refl').checked; S.fog = r.querySelector('#fogc').checked;
-        S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
+        S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; { const tv = r.querySelector('#turb').value; S.turbulence = tv === 'off' ? false : tv === 'strong' ? 'strong' : true; } S.coldStart = r.querySelector('#coldstart').checked; S.aiPhysics = r.querySelector('#aiphys').checked; S.approachControl = r.querySelector('#appctl').value; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
         S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseCapture = r.querySelector('#mcap').checked; S.invertLook = r.querySelector('#invlook').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.dataset.val; });

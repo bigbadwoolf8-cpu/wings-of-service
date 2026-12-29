@@ -214,8 +214,12 @@ void main() {
       this.i = 0;
     }
     update(dt, mach, alt, humidity) {
-      const bell = smooth(0.95, 0.98, mach) * (1 - smooth(1.02, 1.05, mach));
-      const target = bell * Math.exp(-Math.max(0, alt) / 5500) * smooth(0.3, 0.85, humidity) * 1.15;
+      // the cone forms as the jet nears the speed of sound: faint from about Mach 0.88, strongest just
+      // below Mach 1, gone once the shock moves aft past the airframe. Densest in humid air down low,
+      // still visible thinly at height.
+      const bell = smooth(0.86, 0.97, mach) * (1 - smooth(1.02, 1.07, mach));
+      const air = Math.max(0.3, Math.exp(-Math.max(0, alt) / 6500)) * smooth(0.15, 0.75, humidity + 0.1);
+      const target = bell * air * 1.5;
       // builds in ~0.12 s, collapses within ~0.04 s once outside the band
       const tau = target > this.i ? 0.12 : 0.04;
       this.i += (target - this.i) * Math.min(1, dt / tau);
@@ -239,7 +243,7 @@ void main() {
       const S = w.fx || (w.fx = { list: new Map() });
       const cam = flight.camera.position, hum = W.ATM.U.uHumidity.value;
       const entries = [{ id: 'player', model: flight.plane.model, G: flight.plane.gLoad, alpha: flight.plane.alpha, V: flight.plane.V, mach: flight.plane.mach, alt: flight.plane.pos.y, alive: !flight.plane.crashed && !flight.plane.onGround }];
-      flight.ais.forEach((a, i) => { if (!a.model) return; const G = 1 / Math.max(0.2, Math.cos(a.bank * Math.PI / 180)); entries.push({ id: a, model: a.model, G, alpha: 0.05, V: a.speed, mach: a.speed / W.speedOfSound(a.pos.y), alt: a.pos.y, alive: a.alive }); });
+      flight.ais.forEach((a, i) => { if (!a.model) return; const G = a.gLoad || 1 / Math.max(0.2, Math.cos(a.bank * Math.PI / 180)); entries.push({ id: a, model: a.model, G, alpha: a.alpha || 0.05, V: a.speed, mach: a.speed / W.speedOfSound(a.pos.y), alt: a.pos.y, alive: a.alive }); });
       const seen = new Set();
       entries.forEach(e => {
         seen.add(e.id);

@@ -180,6 +180,7 @@
       x.font = '700 26px Bahnschrift, Arial';
       warns.forEach((wn, i) => { x.fillStyle = wn[1]; x.fillText(wn[0], cx, h * 0.68 + i * 32); });
 
+      if (W.Realism) { W.Realism.hud(x, g, w, h); W.Realism.tgpLabels(x, g); }
       if (W.CombatHUD) W.CombatHUD.draw(x, g, w, h);
       // minimap (heading up)
       this.minimap(g, w - 110, h - 260, 85);

@@ -143,7 +143,7 @@ uniform sampler2D tScene; uniform sampler2D tRays; uniform sampler2D tClouds; un
 uniform float uExposure; uniform vec3 uRayCol; uniform float uRays; uniform float uNight;
 uniform float uCloudsOn; uniform float uBloom; uniform vec3 uSkyIrr;
 uniform vec4 uFog; // x: density at sea level (1/m), y: scale height (m), z: valley mist density, w: mist top (m)
-uniform vec3 uLift; uniform vec3 uGamma; uniform vec3 uGain; uniform float uSat; uniform float uContrast; uniform float uVignette;
+uniform vec3 uLift; uniform vec3 uGamma; uniform vec3 uGain; uniform float uSat; uniform float uContrast; uniform float uVignette; uniform vec3 uNVG;
 varying vec2 vUv;
 vec3 aces(vec3 x) { const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
 vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -183,6 +183,17 @@ void main() {
   c = max(c, 0.0) * uExposure;
   if (uBloom > 0.0) c += (texture2D(tBloomA, vUv).rgb * 0.6 + texture2D(tBloomB, vUv).rgb * 0.4) * uBloom;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (uNVG.x > 0.5) {
+    // night-vision goggles: image intensifier gain, green phosphor, tube noise and the round field of view
+    float Ln = l * uNVG.y; Ln = Ln / (1.0 + Ln);
+    float gr = fract(sin(dot(gl_FragCoord.xy + uNVG.z, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    Ln = clamp(Ln + gr * 0.09 * (1.0 - Ln), 0.0, 1.0);
+    vec2 qq = (vUv - 0.5) * vec2(1.78, 1.0);
+    float mask = 1.0 - smoothstep(0.43, 0.47, length(qq));
+    vec3 nv = vec3(0.32, 1.0, 0.42) * pow(Ln, 0.85) * mask;
+    gl_FragColor = vec4(toSRGB(nv), 1.0);
+    return;
+  }
   c = mix(c, l * vec3(0.72, 0.85, 1.15), uNight * 0.65 * (1.0 - smoothstep(0.4, 1.5, l)));
   c = aces(c);
   // colour grade: lift / gamma / gain, saturation, contrast around mid grey, vignette
@@ -333,7 +344,7 @@ void main() {
       this.cloudMat = SM(Object.assign(depthU(), W.ATM.U, { tCov: { value: null }, tNoise3: { value: null }, uWindXZ: { value: new T.Vector2() }, uCover: { value: 0.5 }, uWrap: { value: 70000 }, uSteps: { value: 48 } }), CLOUD_F());
       this.brightMat = SM({ tScene: { value: null }, uExposure: { value: 1 }, uThresh: { value: 1.6 } }, BRIGHT_F);
       this.gaussMat = SM({ tIn: { value: null }, uDir: { value: new T.Vector2() } }, GAUSS_F);
-      this.compMat = SM(Object.assign(depthU(), W.ATM.U, { tScene: { value: null }, tRays: { value: null }, tClouds: { value: null }, tBloomA: { value: null }, tBloomB: { value: null }, uExposure: { value: 1 }, uRayCol: { value: new T.Vector3(1, 1, 1) }, uRays: { value: 0 }, uCloudsOn: { value: 0 }, uBloom: { value: 0 }, uFog: { value: new T.Vector4() }, uLift: { value: new T.Vector3() }, uGamma: { value: new T.Vector3(1, 1, 1) }, uGain: { value: new T.Vector3(1, 1, 1) }, uSat: { value: 1 }, uContrast: { value: 1 }, uVignette: { value: 0.2 } }), COMP_F());
+      this.compMat = SM(Object.assign(depthU(), W.ATM.U, { tScene: { value: null }, tRays: { value: null }, tClouds: { value: null }, tBloomA: { value: null }, tBloomB: { value: null }, uExposure: { value: 1 }, uRayCol: { value: new T.Vector3(1, 1, 1) }, uRays: { value: 0 }, uCloudsOn: { value: 0 }, uBloom: { value: 0 }, uFog: { value: new T.Vector4() }, uLift: { value: new T.Vector3() }, uGamma: { value: new T.Vector3(1, 1, 1) }, uGain: { value: new T.Vector3(1, 1, 1) }, uSat: { value: 1 }, uContrast: { value: 1 }, uVignette: { value: 0.2 }, uNVG: { value: new T.Vector3() } }), COMP_F());
       this.mbMat = SM(Object.assign(depthU(), { tColor: { value: null }, uPrevVP: { value: new T.Matrix4() }, uMB: { value: 0 }, uTexel: { value: new T.Vector2() } }), MB_F);
       this.copyMat = SM({ tColor: { value: null } }, COPY_F);
       this.prevVP = new T.Matrix4(); this.hasPrev = false; this.mbK = 0;
@@ -424,6 +435,7 @@ void main() {
       c.tBloomA.value = this.b1.texture; c.tBloomB.value = this.b2.texture; c.uBloom.value = O.bloom ? 0.5 : 0;
       c.uExposure.value = exposure; c.uNight.value = W.ATM.U.uNight.value;
       const F = O.fog ? fogFor(atm, camera.position.y) : [0, 1, 0, 1]; c.uFog.value.set(F[0], F[1], F[2], F[3]);
+      { const nt = W.ATM.U.uNight ? W.ATM.U.uNight.value : 0; c.uNVG.value.set(this.opts.nvg ? 1 : 0, 1.5 + 30 * nt, (performance.now() * 0.06) % 1000); }
       const G = grade(atm); c.uLift.value.fromArray(G.lift); c.uGamma.value.fromArray(G.gamma); c.uGain.value.fromArray(G.gain); c.uSat.value = G.sat; c.uContrast.value = G.con; c.uVignette.value = G.vig;
       if (atm) { const s = atm.sunAt(camera.position.y); c.uRayCol.value.set(s.x, s.y, s.z).multiplyScalar(0.06); }
       // motion blur: strongest fast and low, eased in so camera cuts do not smear

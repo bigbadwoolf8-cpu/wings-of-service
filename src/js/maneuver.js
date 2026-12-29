@@ -36,9 +36,28 @@
     };
   }
 
+  // control surface deflection (radians) from stick, rudder and flap lever. Hinge axes point right
+  // (+x) for wing and tail surfaces, so a positive angle is trailing edge down; fins hinge upward, so
+  // positive is trailing edge to the right.
+  function deflect(list, c, flaps, dt) {
+    const k = Math.min(1, dt * 12);
+    list.forEach(s => {
+      let a = 0;
+      if (s.t === 'ail') a = -s.side * c.roll * 0.3;
+      else if (s.t === 'flp') a = flaps * 0.52;
+      else if (s.t === 'evn') a = Math.max(-1, Math.min(1, -c.pitch * 0.65 - s.side * c.roll * 0.55)) * 0.35;
+      else if (s.t === 'stab') a = -c.pitch * 0.26 - s.side * c.roll * 0.06;
+      else if (s.t === 'rud') a = c.yaw * 0.38;
+      s.cur = (s.cur || 0) + (a - (s.cur || 0)) * k;
+      s.obj.quaternion.setFromAxisAngle(s.ax, s.cur);
+    });
+  }
+
   W.Maneuver = {
     update(f, dt) {
       const P = f.plane; if (!P || !P.model) return;
+      if (P.model.userData.surfaces) deflect(P.model.userData.surfaces, P.crashed ? { pitch: 0, roll: 0, yaw: 0 } : (P.ctl || { pitch: 0, roll: 0, yaw: 0 }), P.flaps || 0, dt);
+      f.ais.forEach(a => { if (a.alive && a.model && a.model.userData.surfaces && a.model.visible !== false) deflect(a.model.userData.surfaces, a.ctl || { pitch: 0, roll: 0, yaw: 0 }, a.ctl ? 0 : 0, dt); });
       const ud = P.model.userData, s = P.speedBrake || 0;
       // modelled speed brakes turn back open about their hinge
       (ud.sbParts || []).forEach(b => {
