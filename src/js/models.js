@@ -184,6 +184,7 @@
     else if (kind === 'in') { ring(60, '#ff9933'); ring(40, '#ffffff'); ring(20, '#138808'); }
     else if (kind === 'uk') { ring(60, '#012169'); ring(40, '#ffffff'); ring(20, '#c8102e'); }
     else if (kind === 'ru') { star(64, 68, 62, '#0039a6'); star(64, 68, 54, '#ffffff'); star(64, 68, 44, '#d52b1e'); }
+    if (W.liveryRoundelCanvas && W.LIVERY && W.LIVERY[kind] && W.LIVERY[kind].ui) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.drawImage(W.liveryRoundelCanvas(kind, c.width), 0, 0); }
     const t = new T.CanvasTexture(c);
     if (T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
     insCache[kind] = new T.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: T.DoubleSide, roughness: 0.6 });

@@ -9,10 +9,10 @@
   const bar = (label, v, cls) => '<div class="bar"><span>' + label + '</span><div class="track"><div class="fill ' + (cls || '') + '" style="width:' + Math.max(0, Math.min(100, v)) + '%"></div></div><b>' + Math.round(v) + '</b></div>';
   // flags of the fictional nations
   const FLAGS = {
-    US: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#1d3557"/><rect y="8" width="30" height="4" fill="#e9b44c"/><polygon points="7,4 8.2,8.2 12,8.2 9,10.6 10.2,14.6 7,12.2 3.8,14.6 5,10.6 2,8.2 5.8,8.2" fill="#f1faee"/></svg>',
-    IN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#0f766e"/><polygon points="0,20 15,6 30,20" fill="#e9c46a"/><polygon points="9,20 15,14 21,20" fill="#8d2b2b"/></svg>',
-    UK: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#2d4a3e"/><rect x="12" width="6" height="20" fill="#d9d9d9"/><polygon points="15,5 20,10 15,15 10,10" fill="#a4161a"/></svg>',
-    RU: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#f3f4f6"/><rect width="10" height="20" fill="#374151"/><polygon points="10,0 30,10 10,20" fill="#e76f51"/></svg>'
+    US: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#FFFFFF"/><rect width="30" height="6.7" fill="#1B2A4A"/><rect y="6.7" width="30" height="6.6" fill="#D4AF37"/><polygon points="4,1.2 4.7,3.2 6.8,3.2 5.1,4.4 5.8,6.4 4,5.2 2.2,6.4 2.9,4.4 1.2,3.2 3.3,3.2" fill="#D4AF37"/><circle cx="15" cy="10" r="3.2" fill="#D4AF37"/><circle cx="15" cy="10" r="5.4" fill="none" stroke="#D4AF37" stroke-width="0.6"/></svg>',
+    IN: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#0F4C3A"/><polygon points="30,0 30,20 0,20" fill="#008080"/><line x1="-1" y1="21" x2="31" y2="-1" stroke="#FFFFFF" stroke-width="3"/><circle cx="15" cy="10" r="3.4" fill="#FFFFFF"/><polygon points="15,7.6 17.6,11.6 15,10.6 12.4,11.6" fill="#E5A93C"/></svg>',
+    UK: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#8B0000"/><rect x="8" width="6" height="20" fill="#D4AF37"/><rect y="7" width="30" height="6" fill="#D4AF37"/><rect x="9" width="4" height="20" fill="#111111"/><rect y="8" width="30" height="4" fill="#111111"/></svg>',
+    RU: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#990000"/><rect y="13.3" width="30" height="6.7" fill="#22252A"/><polygon points="6,2 7,5 10,5 7.6,6.8 8.5,9.8 6,8 3.5,9.8 4.4,6.8 2,5 5,5" fill="#E5B22E"/></svg>'
   };
   const flag = n => '<span class="flag">' + FLAGS[n.id] + '</span>';
   const statusBadge = a => a.status === 'retired' ? '<span class="tag ret">retired type</span>' : a.status === 'retiring' ? '<span class="tag">retiring</span>' : a.status === 'arriving' ? '<span class="tag new">entering service</span>' : '';
@@ -28,6 +28,7 @@
       this.scene = new T.Scene(); this.scene.environment = W.makeEnv(this.r, false);
       this.scene.add(new T.HemisphereLight(0xdde8ff, 0x445566, 1.0));
       const d = new T.DirectionalLight(0xffffff, 1.1); d.position.set(3, 5, 2); this.scene.add(d);
+      if (W.Livery) { W.Livery.low = false; W.Livery.next = { slot: 1 }; }
       this.model = W.buildAircraft(ac, insignia);
       if (this.model.userData.gear) this.model.userData.gear.visible = true;
       this.scene.add(this.model);
@@ -154,7 +155,7 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
-      const ver = 'Version 3.10';
+      const ver = 'Version 3.11';
       let pilot = '';
       if (latest) {
         const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
@@ -222,7 +223,7 @@
             <label>Your name (as it will appear in game)<input id="nm" maxlength="24" value="${esc(sel.name)}" placeholder="e.g. Salil Bhat"></label>
           </div>
           <h3>Choose your nation</h3>
-          <div class="grid4">${Object.values(W.NATIONS).map(x => '<div class="card pick ' + (sel.nation === x.id ? 'sel' : '') + '" data-nation="' + x.id + '">' + flag(x) + '<h3>' + esc(x.name) + '</h3><p class="muted small">' + esc(x.branches.navy.name) + '<br>' + esc(x.branches.airforce.name) + '</p></div>').join('')}</div>
+          <div class="grid4">${Object.values(W.NATIONS).map(x => '<div class="card pick ' + (sel.nation === x.id ? 'sel' : '') + '" data-nation="' + x.id + '"' + ((W.LIVERY && W.LIVERY[x.insignia] && W.LIVERY[x.insignia].ui) ? ' style="border-top:3px solid ' + W.LIVERY[x.insignia].ui.accent + ';background:linear-gradient(180deg,' + W.LIVERY[x.insignia].ui.bg + 'cc,transparent 70%)"' : '') + '>' + flag(x) + '<h3>' + esc(x.name) + '</h3><p class="muted small">' + esc(x.branches.navy.name) + '<br>' + esc(x.branches.airforce.name) + '</p>' + ((W.LIVERY && W.LIVERY[x.insignia]) ? '<p class="small" style="font-style:italic;opacity:.85">' + esc(W.LIVERY[x.insignia].lore) + '</p>' : '') + '</div>').join('')}</div>
           <h3>Choose your service</h3>
           <div class="grid2">${br('navy')}${br('airforce')}</div>
           <div class="form row">
@@ -668,7 +669,7 @@
       const tab = this.setTab || 'flight';
       this.bg = 'brief';
       this.show(`
-        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.10</div></div>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.11</div></div>
         <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
 
         <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>
@@ -682,6 +683,7 @@
           <div class="card sec"><h3>Instruments &amp; guidance</h3><div class="form">
             <label>Approach controller on the ILS <select id="appctl"><option value="weather">In bad weather and at night</option><option value="always">Every approach</option><option value="off">Off</option></select></label>
             <label>Flight-path guide hoops <select id="guide"><option value="early">First sorties</option><option value="always">Every sortie</option><option value="off">Off</option></select></label>
+            <label>Aircraft markings <select id="markings"><option value="auto">Auto (low-vis at night and on EW)</option><option value="full">Full colour</option><option value="lowvis">Low-visibility</option></select></label>
             <label>Season <select id="season"><option value="winter">Winter (snow in the valleys)</option><option value="summer">Summer</option></select></label>
             <label>HUD style <select id="hudstyle"><option value="clean">Clean (minimal readout)</option><option value="classic">Classic (green boxes)</option></select></label>
             <label>Flight data units <select id="units"><option value="metric">Metric</option><option value="imperial">Imperial (kt/ft)</option></select></label>
@@ -754,7 +756,7 @@
 
         <div class="setfoot"><button class="btn" id="defaults">Default settings</button><div class="row" style="margin:0"><button class="btn" id="cancel">Cancel / discard</button><button class="btn primary" id="save">Apply &amp; save changes</button></div></div>`);
       const r = this.root;
-      r.querySelector('#quality').value = S.quality; r.querySelector('#turb').value = S.turbulence === false ? 'off' : S.turbulence === 'strong' ? 'strong' : 'on'; r.querySelector('#appctl').value = S.approachControl || 'weather'; r.querySelector('#vclouds').value = S.volClouds || 'auto'; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#hudstyle').value = S.hudStyle || 'clean'; r.querySelector('#season').value = S.season || 'winter'; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
+      r.querySelector('#quality').value = S.quality; r.querySelector('#turb').value = S.turbulence === false ? 'off' : S.turbulence === 'strong' ? 'strong' : 'on'; r.querySelector('#appctl').value = S.approachControl || 'weather'; r.querySelector('#vclouds').value = S.volClouds || 'auto'; r.querySelector('#fm').value = S.flightModel === 'sim' ? 'sim' : 'arcade'; r.querySelector('#godrays').value = S.godRays || 'low'; r.querySelector('#resmode').value = S.resolution || 'auto'; r.querySelector('#showfps').checked = !!S.showFps; r.querySelector('#tod').value = S.timeOfDay || 'auto'; r.querySelector('#wx').value = S.weather || 'auto'; r.querySelector('#units').value = S.units; r.querySelector('#hudstyle').value = S.hudStyle || 'clean'; r.querySelector('#season').value = S.season || 'winter'; r.querySelector('#markings').value = S.markings || 'auto'; r.querySelector('#pitview').checked = S.cockpitView !== false; r.querySelector('#guide').value = S.guide || 'early'; r.querySelector('#atc').checked = S.atc !== false; r.querySelector('#atctr').checked = S.atcTraffic !== false; r.querySelector('#lookret').value = S.lookReturn === false ? '0' : '1';
       const panes = () => { const t = this.setTab || 'flight'; r.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.dataset.pane === t)); r.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); };
       r.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { this.setTab = b.dataset.tab; panes(); }));
       panes();
@@ -798,7 +800,7 @@
         clearInterval(id);
         S.volClouds = r.querySelector('#vclouds').value; S.bloom = r.querySelector('#bloom').checked; S.motionBlur = r.querySelector('#mblur').checked; S.reflections = r.querySelector('#refl').checked; S.fog = r.querySelector('#fogc').checked;
         S.flightModel = r.querySelector('#fm').value; S.gloc = r.querySelector('#gloc').checked; { const tv = r.querySelector('#turb').value; S.turbulence = tv === 'off' ? false : tv === 'strong' ? 'strong' : true; } S.coldStart = r.querySelector('#coldstart').checked; S.aiPhysics = r.querySelector('#aiphys').checked; S.approachControl = r.querySelector('#appctl').value; S.warnVoice = r.querySelector('#warnvoice').checked; S.chatter = r.querySelector('#chatter').checked;
-        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.hudStyle = r.querySelector('#hudstyle').value; S.season = r.querySelector('#season').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
+        S.volume = +r.querySelector('#vol').value; S.voice = r.querySelector('#voice').checked; S.quality = r.querySelector('#quality').value; S.godRays = r.querySelector('#godrays').value; S.resolution = r.querySelector('#resmode').value; S.showFps = r.querySelector('#showfps').checked; { const e = document.getElementById('fps'); if (e && !S.showFps) e.style.display = 'none'; } S.timeOfDay = r.querySelector('#tod').value; S.weather = r.querySelector('#wx').value; S.fov = +r.querySelector('#fov').value; S.units = r.querySelector('#units').value; S.hudStyle = r.querySelector('#hudstyle').value; S.season = r.querySelector('#season').value; S.markings = r.querySelector('#markings').value; S.cockpitView = r.querySelector('#pitview').checked; S.guide = r.querySelector('#guide').value; S.atc = r.querySelector('#atc').checked; S.atcTraffic = r.querySelector('#atctr').checked; S.lookReturn = r.querySelector('#lookret').value === '1';
         S.invertPitch = r.querySelector('#inv').checked; S.mouseSteer = r.querySelector('#ms').checked; S.mouseCapture = r.querySelector('#mcap').checked; S.invertLook = r.querySelector('#invlook').checked; S.mouseSens = +r.querySelector('#msens').value; S.kbSens = +r.querySelector('#ksens').value; S.deadzone = +r.querySelector('#dz').value;
         r.querySelectorAll('[data-joy]').forEach(e => { J[e.dataset.joy] = +e.dataset.val; });
         r.querySelectorAll('[data-joyb]').forEach(e => { J[e.dataset.joyb] = +e.dataset.val; });

@@ -111,13 +111,22 @@
       this.resize();
       if (opts.mission.carrier && opts.branch.carrier) this.world.addCarrier(opts.branch.carrier);
       if (opts.mission.fclp) this.world.addFCLPBox();
+      if (W.Livery) { const mk = S.markings || 'auto'; W.Livery.low = mk === 'lowvis' || (mk === 'auto' && (night || opts.ac.role === 'ew')); W.Livery.next = null; }
       // parked aircraft at home field
       const parked = (opts.branch.aircraft || []).slice(0, 6).map(id => W.AC[id]).filter(Boolean);
       this.world.addParked(parked, opts.insignia);
       this.weapons = new W.Weapons(this.world.scene, this.world);
       // loadout: stores, weight, drag, signature and fuel (operational missions choose one at the briefing)
       const lo = this.loadout = W.resolveLoadout(opts.ac, opts.mission);
+      // livery: the pilot keeps one serial through a career; low-vis markings at night and on EW sorties
+      if (W.Livery) {
+        const st = this.app.state, nm = (st && (st.callsign || st.name)) || 'pilot';
+        let hsh = 7; for (let i = 0; i < nm.length; i++) hsh = (hsh * 31 + nm.charCodeAt(i)) % 9973;
+        const nation = opts.nation, navy = !!(nation && nation.branches && opts.branch === nation.branches.navy) || !!(opts.mission && opts.mission.carrier);
+        W.Livery.next = { slot: 10 + hsh % 90, navy, seed: (hsh % 100) / 37 };
+      }
       const model = W.buildAircraft(Object.assign({}, opts.ac, { aam: lo.srm + lo.mrm, bombs: lo.bombs }), opts.insignia);
+      if (W.Livery) W.Livery.next = null;
       this.world.scene.add(model);
       this.plane = new W.Plane(opts.ac, model);
       this.plane.fm = S.flightModel === 'sim' ? 'sim' : 'arcade';

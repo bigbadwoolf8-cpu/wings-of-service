@@ -180,7 +180,7 @@
       x.textAlign = 'left'; x.font = '15px ' + FT;
       x.shadowBlur = 0; x.fillStyle = 'rgba(5,12,20,0.55)'; const objs = g.objectives || [];
       x.fillRect(12, 80, 380, 30 + objs.length * 22); x.shadowBlur = 3;
-      x.fillStyle = AMBER; x.fillText(g.missionTitle || '', 22, 96);
+      { const lv = g.opts && W.LIVERY && W.LIVERY[g.opts.insignia]; x.fillStyle = clean && lv && lv.ui ? lv.ui.hud : AMBER; } x.fillText(g.missionTitle || '', 22, 96);
       objs.forEach((o, i) => { x.fillStyle = o.done ? '#2bd34a' : (o.failed ? RED : WHITE); x.fillText((o.done ? '✓ ' : o.failed ? '✗ ' : '• ') + o.text, 22, 120 + i * 22); });
       // timer & time scale
       x.textAlign = 'right'; x.fillStyle = WHITE;

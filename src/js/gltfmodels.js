@@ -853,6 +853,7 @@
         const hp = W.gltfHardpoints ? W.gltfHardpoints(root, bb, meta.tips) : null;
         if (!/^(F22|F35|SU57|SR71)$/.test(k)) meta.slots = hp;
         meta.decal = hp && hp.find(q => q.frac <= 0.75) || (hp && hp[0]);
+        try { if (W.Livery) W.Livery.bake(root, meta); } catch (e) { console.warn('livery bake ' + k, e); }
         TPL[k] = { root, meta, cfg };
         const ex = (g.asset && g.asset.extras) || {};
         W.MODEL_CREDITS.push({ key: k, title: ex.title || k, author: ex.author || '', license: ex.license || '', source: ex.source || '' });
@@ -871,7 +872,9 @@
     const grp = new T.Group();
     const m = t.root.clone(true); grp.add(m);
     const meta = t.meta;
-    const tint = TINT[ins];
+    let painted = false;
+    try { painted = !!(W.Livery && W.Livery.apply(grp, m, ac, ins, meta, t.cfg)); } catch (e) { console.warn('livery ' + ac.id, e); }
+    const tint = painted ? null : TINT[ins];
     if (tint) m.traverse(o => {
       if (!o.isMesh || !o.material || o.material.transparent || /glass|canop/i.test(o.material.name || '')) return;
       const key = o.material.uuid + ins;
@@ -879,7 +882,7 @@
       o.material = tintCache[key];
     });
     // the nation's insignia on the upper wings and the fuselage sides
-    if (ins && W.insigniaMaterial && meta.decal) {
+    if (!painted && ins && W.insigniaMaterial && meta.decal) {
       const d = meta.decal, sz = Math.min(2.2, Math.max(0.6, d.chord * 0.45)), im = W.insigniaMaterial(ins);
       [1, -1].forEach(sx => { const p = new T.Mesh(new T.PlaneGeometry(sz, sz), im); p.rotation.x = -Math.PI / 2; p.position.set(sx * d.x, d.y + 0.1 + d.chord * 0.035 + 0.03, d.z); p.renderOrder = 3; p.userData.decal = true; grp.add(p); });
     }

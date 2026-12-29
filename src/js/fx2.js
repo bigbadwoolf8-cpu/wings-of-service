@@ -328,9 +328,9 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
     if (!m || m.userData.pnl || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) || m.transparent) return;
     const nm = (m.name || '').toLowerCase(); if (/glass|canopy|cockpit|interior|pilot|seat|hud|screen|tyre|tire|wheel/.test(nm)) return;
     m.userData.pnl = true;
-    const base = T.Material.prototype.onBeforeCompile;
-    m.onBeforeCompile = function (shader) {
-      base.call(this, shader);
+    const base = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') ? m.onBeforeCompile : T.Material.prototype.onBeforeCompile;
+    m.onBeforeCompile = function (shader, r) {
+      base.call(this, shader, r);
       shader.uniforms.uPanel = W.GFX.uPanel;
       shader.uniforms.uSunDir = W.ATM.U.uSunDir; shader.uniforms.uSunE = W.ATM.U.uSunE;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>' + DET_V_DECL).replace('#include <begin_vertex>', '#include <begin_vertex>' + DET_V);
@@ -342,7 +342,7 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
         .replace('#include <opaque_fragment>', DET_RIM + '\n#include <opaque_fragment>');
       shader.fragmentShader = f;
     };
-    const key = T.Material.prototype.customProgramCacheKey;
+    const key = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey : T.Material.prototype.customProgramCacheKey;
     m.customProgramCacheKey = function () { return key.call(this) + 'pnl'; };
     m.needsUpdate = true;
   }

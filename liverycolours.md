@@ -223,10 +223,10 @@ A wedge-shaped four-tone industrial splinter, with red-and-gold stars, red fin f
 
 | Role | Hex | Finish | Roughness | Metallic |
 | --- | --- | --- | --- | --- |
-| Primary | `#BF999E` frontier grey | Matte | 0.80 | 0 |
+| Primary | `#A9AAA6` frontier grey (the sheet's #BF999E renders pink) | Matte | 0.80 | 0 |
 | Secondary | `#3F4733` olive drab | Matte | 0.84 | 0 |
 | Tertiary | `#6B5B49` earth brown | Matte | 0.84 | 0 |
-| Dark | `#32253E` iron shadow | Matte | 0.86 | 0 |
+| Dark | `#33353A` iron shadow (the sheet's #32253E renders purple) | Matte | 0.86 | 0 |
 | Underside (proposed) | `#9EA7AE` blue-grey | Matte | 0.72 | 0 |
 | Radome | `#9AA0A4` light grey | Semi-gloss | 0.50 | 0 |
 | Red wingtips and flash | `#990000` | Semi-gloss | 0.45 | 0 |
@@ -234,7 +234,7 @@ A wedge-shaped four-tone industrial splinter, with red-and-gold stars, red fin f
 
 **Pattern: angular industrial frontier.** It is made of long, narrow wedges and trapezoids with hard edges, like sheet steel laid at angles. Wedges are 12–25% of the aircraft’s length, angled 15–40° off the fuselage axis, mostly pointing aft. Proportions are 35% grey, 25% olive, 25% brown, 15% dark. Each dark wedge touches a brown one. The underside starts at 30° down, with a wavy line along the fuselage.
 
-**Low-vis and night.** The scheme turns to `#3F4733` and `#32253E`. Stars become `#5A5F55` outlines, and the wingtips and flash turn dark grey.
+**Low-vis and night.** The scheme turns to `#3F4733` and `#33353A`. Stars become `#5A5F55` outlines, and the wingtips and flash turn dark grey.
 
 ### Markings
 
