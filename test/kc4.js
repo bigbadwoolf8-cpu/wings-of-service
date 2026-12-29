@@ -1,0 +1,4 @@
+module.exports = async ({ js, sleep }) => {
+  for (let i = 0; i < 240; i++) { if (await js('!!(WOS.GLTF && WOS.GLTF.KC135)')) break; await sleep(1000); }
+  console.log('M', await js(`(()=>{ const out=[]; WOS.GLTF.KC135.root.traverse(o=>{ if(o.isMesh && o.material.map){ const im=o.material.map.image; const c=document.createElement('canvas'); c.width=im.width; c.height=im.height; const x=c.getContext('2d'); x.drawImage(im,0,0); const d=x.getImageData(0,0,im.width,im.height).data; let mn=255,mx=0; for(let i=0;i<d.length;i+=4){ const l=(d[i]+d[i+1]+d[i+2])/3; mn=Math.min(mn,l); mx=Math.max(mx,l);} out.push(o.material.name+' '+im.width+'x'+im.height+' lum '+mn.toFixed(0)+'..'+mx.toFixed(0)+' uv '+(o.geometry.attributes.uv?o.geometry.attributes.uv.count:0)); } }); return out.join(' | '); })()`));
+};

@@ -33,7 +33,7 @@
     HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'], pg: { nose: 0.2, main: 0.57, half: 1.73 } },
     JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]], fold: [{ hx: 0.7, poly: [[-1.98, 0.98], [-2.5, 2.3], [-2.95, 2.3], [-3.3, 1.58], [-2.73, 0.98]], hinge: [1.0, -2.09], angle: -0.8 }] },
     SU25: { nose: '-z', len: 15.53, ids: ['SU25'], gen: [0, 0.6, -4.2] , surf: ['stab', 'rud'] },
-    TU160: { sweep: { pivot: [9.8, -2.3, 2.5], box: [10.0, 29.5, -3.3, -1.1, -2.2, 11.2], at: 22, min: 20, max: 65 },  nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
+    TU160: { sweep: { pivot: [7.6, -1.5, 0.6], cut: [[9.0, -2.2], [9.0, -1.1], [9.4, 3.7], [10.9, 5.6], [10.9, 11.2]], reg: [-3.3, -1.1, -2.2, 11.2, 29.5], at: 20, min: 20, max: 65 },  nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
     C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } , surf: ['stab', 'rud'] },
     C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } , surf: ['stab'] },
     F14: { sweep: { pivot: [2.7, 0.4, 1.7], mesh: [/^kr_r/, /^kr_l/], gloveStores: true, box: [0, 0, 0, 0, 0, 0], at: 68, min: 20, max: 68 },  nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
@@ -41,17 +41,17 @@
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
     KC135: { nose: '+z', len: 41.53, ids: ['KC135'] },
     // user-supplied models, v3.8
-    TORNADO: { sweep: { pivot: [1.95, -0.95, 0.8], box: [1.97, 7.6, -2.5, -0.35, -1.6, 3.7], at: 28, min: 25, max: 67 },  nose: '+x', len: 16.72, ids: ['TORNADO'], noz: [[0.55, -1.15, 7.15, 0.42], [-0.55, -1.15, 7.15, 0.42]], pg: { nose: 0.24, main: 0.58, half: 1.55 } },
+    TORNADO: { sweep: { pivot: [1.9, -1.1, -0.8], cut: [[2.33, -1.6], [2.33, -0.45], [1.55, 2.05], [1.55, 3.7]], reg: [-2.5, -0.35, -1.6, 3.7, 7.6], swivel: true, at: 25, min: 25, max: 67 },  nose: '+x', len: 16.72, ids: ['TORNADO'], noz: [[0.55, -1.15, 7.15, 0.42], [-0.55, -1.15, 7.15, 0.42]], pg: { nose: 0.24, main: 0.58, half: 1.55 } },
     SU34: { nose: '+x', len: 23.34, ids: ['SU34'], noz: [[1.15, -0.5, 8.4, 0.5], [-1.15, -0.5, 8.4, 0.5]] },
-    SU24: { sweep: { pivot: [2.45, -0.1, 3.2], box: [2.47, 8.6, -0.8, 0.9, 1.0, 5.6], at: 16, min: 16, max: 69 },  nose: '+z', len: 22.67, ids: ['SU24M'], noz: [[0.55, -0.35, 10.0, 0.42], [-0.55, -0.35, 10.0, 0.42]] },
+    SU24: { sweep: { pivot: [2.2, -0.1, 1.9], meshRe: /planer_0$|planer011/, cut: [[2.52, 1.0], [2.52, 5.6]], reg: [-0.8, 0.9, 1.0, 5.6, 8.6], swivel: true, at: 16, min: 16, max: 69 },  nose: '+z', len: 22.67, ids: ['SU24M'], noz: [[0.55, -0.35, 10.0, 0.42], [-0.55, -0.35, 10.0, 0.42]] },
     A400M: { nose: '+z', len: 45.1, ids: ['A400M'] },
     C2: { nose: '-z', len: 17.32, ids: ['C2A'] },
     C5: { nose: '-z', len: 75.31, ids: ['C5M'], pg: { nose: 0.13, main: 0.52, half: 3.0, cargo: 3, wr: 0.65, twinNose: 1, ground: -7.6, attachM: -6.1, attachN: -4.9 } },
     VOYAGER: { nose: '+z', len: 58.8, ids: ['VOYAGER'] },
-    TU22M3: { sweep: { pivot: [5.6, -2.8, 3.5], box: [5.62, 18.2, -3.7, -1.9, -1.2, 10.6], at: 30, min: 20, max: 65 },  nose: '+z', len: 42.46, ids: ['TU22M3'], noz: [[0.9, -1.6, 19.9, 0.7], [-0.9, -1.6, 19.9, 0.7]], pg: { nose: 0.14, main: 0.6, half: 3.3, wr: 0.55, twinNose: 1, ground: -4.9, attachM: -3.0, attachN: -3.1 } },
+    TU22M3: { sweep: { pivot: [5.3, -2.47, 5.5], meshRe: /^Object_2[24]$/, cut: [[6.72, -1.2], [6.72, 6.15], [5.3, 8.4], [5.3, 10.6]], reg: [-3.7, -1.9, -1.2, 10.6, 18.2], at: 20, min: 20, max: 65 },  nose: '+z', len: 42.46, ids: ['TU22M3'], noz: [[0.9, -1.6, 19.9, 0.7], [-0.9, -1.6, 19.9, 0.7]], pg: { nose: 0.14, main: 0.6, half: 3.3, wr: 0.55, twinNose: 1, ground: -4.9, attachM: -3.0, attachN: -3.1 } },
     TU95: { nose: '+z', len: 46.2, ids: ['TU95', 'TU142', 'TU142RU'], propCyl: [[5.8, -1.9, -10.8, -9.2, 2.6], [-5.8, -1.9, -10.8, -9.2, 2.6], [11.5, -1.6, -7.8, -6.2, 2.6], [-11.5, -1.6, -7.8, -6.2, 2.6]] },
     B2: { nose: '-z', len: 21.0, ids: ['B2'] },
-    B1: { sweep: { pivot: [7.2, -2.5, 2.0], box: [7.4, 21.2, -3.5, -1.3, -2.2, 10.2], at: 25, min: 15, max: 67.5 },  nose: '-z', len: 44.5, ids: ['B1B'], noz: [[2.9, -3.6, 11.0, 0.5], [4.1, -3.6, 11.0, 0.5], [-2.9, -3.6, 11.0, 0.5], [-4.1, -3.6, 11.0, 0.5]], pg: { nose: 0.13, main: 0.56, half: 2.2, wr: 0.55, twinNose: 1, ground: -5.0, attachM: -2.9, attachN: -2.3 } },
+    B1: { sweep: { pivot: [6.0, -2.31, 0.0], mesh: [/^_LAYER08/, /^_LAYER07/], at: 15, min: 15, max: 67.5 },  nose: '-z', len: 44.5, ids: ['B1B'], noz: [[2.9, -3.6, 11.0, 0.5], [4.1, -3.6, 11.0, 0.5], [-2.9, -3.6, 11.0, 0.5], [-4.1, -3.6, 11.0, 0.5]], pg: { nose: 0.13, main: 0.56, half: 2.2, wr: 0.55, twinNose: 1, ground: -5.0, attachM: -2.9, attachN: -2.3 } },
     B52: { nose: '-z', len: 48.5, ids: ['B52'], pg: { nose: 0.3, main: 0.62, half: 1.9, wr: 0.6, twinNose: 1, cargo: 1 } },
     MIG25: { nose: '+x', len: 19.75, ids: ['MIG25'], noz: [[0.55, -0.4, 9.3, 0.58], [-0.55, -0.4, 9.3, 0.58]] },
     MIG31: { nose: '+x', len: 22.69, ids: ['MIG31'] },
@@ -156,11 +156,90 @@
   // (blades and spinner). Each one becomes its own mesh so it can turn about its own hub.
   // Swing wings: the outer panels (triangles inside the box, and its mirror image) each become a mesh
   // turning about the pivot; at = sweep (deg) the file is modelled at
+  // Wing panel cut along the hinge line seen from above: sw.cut is the line [[x, z], ...] (right side),
+  // sw.reg = [y0, y1, z0, z1, xmax] the region of the wing. A triangle with two or more corners outboard
+  // of the line moves with the panel; corners on the wrong side of the line are moved onto it, so the
+  // panel root and the glove both end in a clean edge instead of leaving slivers behind.
+  function cutX(cut, z) {
+    if (z <= cut[0][1]) return cut[0][0];
+    for (let i = 1; i < cut.length; i++) if (z <= cut[i][1]) { const a = cut[i - 1], b = cut[i], f = (z - a[1]) / Math.max(1e-6, b[1] - a[1]); return a[0] + (b[0] - a[0]) * f; }
+    return cut[cut.length - 1][0];
+  }
+  // non-indexed geometry from vertex specs [k1, k2, t] (the point t of the way from vertex k1 to k2)
+  function specGeometry(gm, specs) {
+    const ng = new T.BufferGeometry(), n = specs.length;
+    for (const name of Object.keys(gm.attributes)) {
+      const a = gm.attributes[name], sz = a.itemSize, arr = new Float32Array(n * sz), get = [a.getX, a.getY, a.getZ, a.getW];
+      specs.forEach(([k1, k2, t], i) => { for (let c = 0; c < sz; c++) { const u = get[c].call(a, k1); arr[i * sz + c] = t ? u + (get[c].call(a, k2) - u) * t : u; } });
+      ng.setAttribute(name, new T.BufferAttribute(arr, sz));
+    }
+    ng.computeBoundingSphere(); ng.computeBoundingBox();
+    return ng;
+  }
+  // Wing panel cut along the hinge line seen from above: sw.cut is the line [[x, z], ...] (right side),
+  // sw.reg = [y0, y1, z0, z1, xmax] the region of the wing. Triangles that cross the line are clipped
+  // exactly along it, so the glove and the panel root both end in a clean edge with no gaps or slivers.
+  function cutPanel(o, gm, P, idx, tri, wp, M, side, hub, sw) {
+    const [y0, y1, z0, z1, xmax] = sw.reg, cut = sw.cut;
+    const sv = new Float32Array(P.count); for (let k = 0; k < P.count; k++) sv[k] = wp[k * 3] * side - cutX(cut, wp[k * 3 + 2]);
+    const keep = [], whole = [], inS = [], outS = [];
+    for (let t = 0; t < tri; t++) {
+      const v3 = idx ? [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]] : [t * 3, t * 3 + 1, t * 3 + 2];
+      const cx = (wp[v3[0] * 3] + wp[v3[1] * 3] + wp[v3[2] * 3]) / 3 * side, cy = (wp[v3[0] * 3 + 1] + wp[v3[1] * 3 + 1] + wp[v3[2] * 3 + 1]) / 3, cz = (wp[v3[0] * 3 + 2] + wp[v3[1] * 3 + 2] + wp[v3[2] * 3 + 2]) / 3;
+      const reg = cx > -1 && cx <= xmax && cy >= y0 && cy <= y1 && cz >= z0 && cz <= z1;
+      const nout = (sv[v3[0]] > 0) + (sv[v3[1]] > 0) + (sv[v3[2]] > 0);
+      if (!reg || nout === 0) { keep.push(...v3); continue; }
+      if (nout === 3) { whole.push(...v3); continue; }
+      [[1, outS], [-1, inS]].forEach(([sg, dst]) => {
+        const poly = [];
+        for (let i = 0; i < 3; i++) {
+          const p = v3[i], q = v3[(i + 1) % 3], sp = sv[p], sq = sv[q];
+          const ip = sg > 0 ? sp > 0 : sp <= 0, iq = sg > 0 ? sq > 0 : sq <= 0;
+          if (ip) poly.push([p, p, 0]);
+          if (ip !== iq) poly.push([p, q, sp / (sp - sq)]);
+        }
+        for (let i = 1; i + 1 < poly.length; i++) dst.push(poly[0], poly[i], poly[i + 1]);
+      });
+    }
+    if (!whole.length && !outS.length) return;
+    const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
+    if (inS.length) { const gl = new T.Mesh(specGeometry(gm, inS), o.material); gl.name = 'wing_glove'; gl.castShadow = true; gl.receiveShadow = true; o.add(gl); }
+    // the panel: pylons and stores hanging under it become their own pieces that swivel
+    const pyl = sw.swivel ? findPylons(whole, wp, side, sw) : [];
+    const inPyl = new Set(); pyl.forEach(g => g.tris.forEach(q => inPyl.add(q)));
+    const pan = outS.slice();
+    for (let t = 0; t < whole.length; t += 3) if (!inPyl.has(t)) pan.push([whole[t], whole[t], 0], [whole[t + 1], whole[t + 1], 0], [whole[t + 2], whole[t + 2], 0]);
+    const mk = (specs, parent, off) => {
+      const pm = new T.Mesh(specGeometry(gm, specs), o.material); pm.name = 'wing_split'; pm.userData.src = o.name; pm.castShadow = true; pm.receiveShadow = true;
+      pm.applyMatrix4(M); pm.position.sub(off); parent.add(pm);
+    };
+    if (pan.length) mk(pan, hub, hub.position);
+    pyl.forEach(g => {
+      const sub = new T.Group(); sub.name = 'wing_pylon'; sub.position.copy(g.top).sub(hub.position); sub.userData.swivel = 0; hub.add(sub);
+      const list = []; g.tris.forEach(t => list.push([whole[t], whole[t], 0], [whole[t + 1], whole[t + 1], 0], [whole[t + 2], whole[t + 2], 0]));
+      mk(list, sub, g.top);
+    });
+  }
+  // connected pieces of the panel that hang below it and run fore and aft (pylons, tanks, missiles)
+  function findPylons(gi, wp, side, sw) {
+    const key = k => Math.round(wp[k * 3] * 200) + ',' + Math.round(wp[k * 3 + 1] * 200) + ',' + Math.round(wp[k * 3 + 2] * 200);
+    const id = new Map(), par = [];
+    const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    const node = k => { const kk = key(k); let n = id.get(kk); if (n === undefined) { n = par.length; par.push(n); id.set(kk, n); } return n; };
+    const tn = []; for (let t = 0; t < gi.length; t += 3) { const a = node(gi[t]), b = node(gi[t + 1]), c = node(gi[t + 2]); tn.push(a); par[find(b)] = find(a); par[find(c)] = find(a); }
+    const comps = new Map();
+    for (let i = 0; i < tn.length; i++) { const r = find(tn[i]); let c = comps.get(r); if (!c) { c = { tris: [], box: new T.Box3() }; comps.set(r, c); } c.tris.push(i * 3); for (let j = 0; j < 3; j++) { const k = gi[i * 3 + j]; c.box.expandByPoint(new T.Vector3(wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2])); } }
+    const py = sw.pivot[1], sz = new T.Vector3();
+    const cand = [...comps.values()].filter(c => { c.box.getSize(sz); return sz.x < 0.8 && sz.z > 0.5 && sz.z < 7 && c.box.min.y < py - 0.2 && c.box.max.y < py + 0.35; });
+    const groups = cand.map(c => ({ tris: c.tris.slice(), box: c.box.clone() }));
+    for (let ch = true; ch;) { ch = false; for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) if (groups[i].box.clone().expandByScalar(0.05).intersectsBox(groups[j].box)) { groups[i].tris.push(...groups[j].tris); groups[i].box.union(groups[j].box); groups.splice(j, 1); j--; ch = true; } }
+    return groups.filter(g => g.box.getSize(sz).x < 1.2).map(g => { const c = g.box.getCenter(new T.Vector3()); g.top = new T.Vector3(c.x, g.box.max.y, c.z); return g; });
+  }
   function sweepWings(root, sw) {
     root.updateMatrixWorld(true);
     const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3(), out = [];
-    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position && !(o.material && o.material.transparent) && o.name !== 'gear_split' && o.name !== 'prop_split') meshes.push(o); });
-    const [x0, x1, y0, y1, z0, z1] = sw.box;
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position && (sw.cut || !(o.material && o.material.transparent)) && o.name !== 'gear_split' && o.name !== 'prop_split' && (!sw.meshRe || sw.meshRe.test(o.name || ''))) meshes.push(o); });
+    const [x0, x1, y0, y1, z0, z1] = sw.box || [0, 0, 0, 0, 0, 0];
     [1, -1].forEach(side => {
       const hub = new T.Group(); hub.name = 'wing_pivot'; hub.position.set(side * sw.pivot[0], sw.pivot[1], sw.pivot[2]); hub.userData.side = side; root.add(hub);
       meshes.forEach(o => {
@@ -178,6 +257,7 @@
           pm.applyMatrix4(M); pm.position.sub(hub.position); hub.add(pm);
           return;
         }
+        if (sw.cut) { cutPanel(o, gm, P, idx, tri, wp, M, side, hub, sw); return; }
         const keep = [], gi = [];
         for (let t = 0; t < tri; t++) {
           const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
@@ -189,10 +269,17 @@
         }
         if (!gi.length) return;
         const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
-        const pm = new T.Mesh(compactGeometry(gm, gi), o.material); pm.name = 'wing_split'; pm.castShadow = true; pm.receiveShadow = true;
+        const pm = new T.Mesh(compactGeometry(gm, gi), o.material); pm.name = 'wing_split'; pm.userData.src = o.name; pm.castShadow = true; pm.receiveShadow = true;
         pm.applyMatrix4(M); pm.position.sub(hub.position); hub.add(pm);
       });
       if (hub.children.length) out.push(hub); else root.remove(hub);
+      // pieces of one store station that came from different meshes swivel about one shared point
+      const subs = hub.children.filter(c => c.name === 'wing_pylon'), cl = [];
+      subs.forEach(c => { const b = new T.Box3(); c.updateMatrixWorld(true); c.children.forEach(m => { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().compose(m.position.clone().add(c.position), m.quaternion, m.scale))); }); cl.push({ subs: [c], b }); });
+      for (let ch = true; ch;) { ch = false; for (let i = 0; i < cl.length; i++) for (let j = i + 1; j < cl.length; j++) { const A = cl[i].b, B = cl[j].b; if (A.min.x - 0.15 <= B.max.x && B.min.x - 0.15 <= A.max.x && A.min.z - 0.15 <= B.max.z && B.min.z - 0.15 <= A.max.z) { cl[i].subs.push(...cl[j].subs); A.union(B); cl.splice(j, 1); j--; ch = true; } } }
+      cl.forEach(g => { if (g.subs.length < 2) return; const c = g.b.getCenter(new T.Vector3()); const top = new T.Vector3(c.x, g.b.max.y, c.z);
+        const nsub = new T.Group(); nsub.name = 'wing_pylon'; nsub.position.copy(top); nsub.userData.swivel = 0; hub.add(nsub);
+        g.subs.forEach(sb => { sb.children.slice().forEach(m => { m.position.add(sb.position).sub(top); nsub.add(m); }); hub.remove(sb); }); });
     });
     return out;
   }

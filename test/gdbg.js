@@ -1,10 +1,6 @@
 module.exports = async ({ js, sleep }) => {
-  await sleep(4000);
-  console.log(await js(`(()=>{ const W=WOS, f=W.app.flight, N=W.NATIONS.US, b=N.branches.airforce;
-    const m=W.SYLLABUS.find(x=>x.id==='CIRC'); W.app.ui.hide();
-    f.start({ac:W.AC.T6A, insignia:N.insignia, mission:m, nation:N, branch:b, training:true, onEnd:()=>{}}); f.running=false;
-    const inp={pitch:0,roll:0,yaw:0,fire:false,throttle:null,throttleDelta:0};
-    for (let i=0;i<5;i++) f.frame(1/30, inp);
-    const g=f.guide; return 'guide '+!!g+' sig='+(g&&g.sig)+' hoops='+(g&&g.hoops.length)+' passed='+(g&&g.passed)+' count='+(g&&g.mesh.count)+' setting='+W.app.settings.guide+' wp='+(f.ctx.state.wp&&f.ctx.state.wp.i);
-  })()`));
+  for (let i = 0; i < 240; i++) { if (await js('!!(WOS.GLTF && Object.keys(WOS.GLTF).length >= 30)')) break; await sleep(1000); }
+  for (const k of ['JAGUAR','SU25','PREFECT','T45','TEJAS','TYPHOON','M2000','MIG29','TU160','SR71','T38']) {
+    console.log('G', k, await js(`(()=>{ const t=WOS.GLTF['${k}']; const T=THREE; const out=[]; (t.meta.gear||[]).forEach(g=>{ const b=new T.Box3().setFromObject(g); out.push(g.name+':'+[b.min.x,b.max.x,b.min.y,b.max.y,b.min.z,b.max.z].map(v=>v.toFixed(2)).join(',')); }); const bb=new T.Box3().setFromObject(t.root); return 'bb '+[bb.min.y,bb.max.y].map(v=>v.toFixed(2))+' n='+out.length+' '+out.slice(0,8).join(' | '); })()`));
+  }
 };

@@ -201,7 +201,7 @@
     return W.missionBase({
       kind: 'deep', name: bomber ? 'Deep interdiction' : 'Deep strike', plan,
       brief: 'A multi-phase strike ' + Math.round(dist / 1852) + ' NM behind the lines. Take on fuel from the tanker, then push low (below 500 ft) past the SAM belt to the IP. Destroy the enemy armour attacking our forces, egress through the EGRESS point past any interceptors, and recover.',
-      tips: ['Refuel first: you start with ' + (bomber ? '70' : '60') + '% fuel. Match the tanker\'s speed and close slowly from behind and below.', 'Below 360 ft the SAM radars cannot see you. The red rings show their reach.', 'Wingmen can lase your target (Tab, 5) so guided bombs need no lock of your own.', 'Countermeasures: L flares against IR missiles, O chaff against radar missiles. Beam a radar missile to notch it.'],
+      tips: ['Refuel first: you start with ' + (bomber ? '70' : '60') + '% fuel. Match the tanker\'s speed and close slowly from behind and below.', 'Below 360 ft the SAM radars cannot see you. The red rings show their reach.', 'Wingmen can lase your target (Tab, 5) so guided bombs need no lock of your own.', 'Countermeasures: N flares against IR missiles, O chaff against radar missiles. Beam a radar missile to notch it.'],
       carrier: ac.carrier, start: ac.carrier ? 'carrier' : 'runway',
       setup(ctx) {
         const P = ctx.plane, B = ctx.carrier ? ctx.carrier.pos.clone().setY(0) : new T.Vector3(0, 0, 0);

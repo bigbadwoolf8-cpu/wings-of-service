@@ -7,9 +7,9 @@ module.exports = async ({ js, sleep }) => {
       const r=window._ar; const sc=new T.Scene(); sc.background=new T.Color(0x9fb7d0);
       sc.add(new T.HemisphereLight(0xffffff,0x445533,1.6)); const dl=new T.DirectionalLight(0xffffff,2.2); dl.position.set(5,10,6); sc.add(dl);
       const g=W.buildAircraft(ac,'aur'); if(!g.userData.wings) return 'NOWINGS'; const c=g.userData.sweepCfg; W.applySweep(g, c['${mode}']); sc.add(g);
-      const L=g.userData.length||15; const cam=new T.PerspectiveCamera(35,1,0.1,1000); cam.position.set(L*0.35,L*1.5,L*0.5); cam.lookAt(0,0,0);
+      const L=g.userData.length||15; const cam=new T.PerspectiveCamera(35,1,0.1,1000); if(${process.env.TOP?1:0}){const Z=${process.env.ZOOM||'null'}; if(Z){cam.position.set(Z[0],Z[2],Z[1]+0.001); cam.up.set(0,0,-1); cam.lookAt(Z[0],0,Z[1]); r.render(sc,cam); return 'ok|'+r.domElement.toDataURL('image/jpeg',0.85);} cam.position.set(0,L*2.6,0.001); cam.up.set(0,0,-1);} else cam.position.set(L*0.35,L*1.5,L*0.5); cam.lookAt(0,0,0);
       r.render(sc,cam); return 'ok|'+r.domElement.toDataURL('image/jpeg',0.85); } catch(e) { return 'ERR '+e.message+e.stack; } })()`);
-    if (url && url.includes('base64,')) fs.writeFileSync(__dirname + '/shots/sw_' + id + '_' + mode + '.jpg', Buffer.from(url.split('base64,')[1], 'base64')); else console.log('FAIL', id, url);
+    if (url && url.includes('base64,')) fs.writeFileSync(__dirname + '/shots/sw'+(process.env.TOP?'t':'')+'_' + id + '_' + mode + '.jpg', Buffer.from(url.split('base64,')[1], 'base64')); else console.log('FAIL', id, url);
   }
   console.log('W', await js(`(()=>Object.keys(WOS.GLTF).filter(k=>WOS.GLTF[k].meta.wings).join(','))()`));
 };

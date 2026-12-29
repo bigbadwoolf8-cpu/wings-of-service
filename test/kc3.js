@@ -1,0 +1,4 @@
+module.exports = async ({ js, sleep }) => {
+  for (let i = 0; i < 240; i++) { if (await js('!!(WOS.GLTF && WOS.GLTF.KC135)')) break; await sleep(1000); }
+  console.log('M', await js(`(()=>{ const T=THREE; const out=[]; WOS.GLTF.KC135.root.traverse(o=>{ if(o.isMesh && !o.material.name && !(o.name==='gear_model'||(o.parent&&o.parent.name==='gear_model'))){ const b=new T.Box3().setFromObject(o); out.push((o.name||'?')+' '+o.material.type+' map='+(o.material.map? o.material.map.image.width+'x'+o.material.map.image.height : 0)+' alphaMap='+!!o.material.alphaMap+' tr='+o.material.transparent+' v='+o.geometry.attributes.position.count+' box='+[b.min.x,b.max.x,b.min.y,b.max.y,b.min.z,b.max.z].map(v=>v.toFixed(1)).join(',')+' parent='+(o.parent&&o.parent.name)); } }); return out.join(' || '); })()`));
+};
