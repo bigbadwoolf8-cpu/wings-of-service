@@ -44,11 +44,10 @@
       this.gearH = model.userData.gearH || 2;
       this.alphaStall = (ac.role === 'fighter' || ac.role === 'strike' || ac.role === 'interceptor' || ac.role === 'trainer') ? 0.32 : 0.24;
       if (ac.shape === 'flyingWing' || ac.shape === 'delta' || ac.shape === 'deltaCanard' || ac.shape === 'sr71') this.alphaStall = 0.38;
-      const waveAt = this.wave(ac.vmax / 340.3);
       this.thrustFull = ac.tw * G;
-      this.k0 = this.thrustFull / (ac.vmax * ac.vmax * waveAt);
       const heavy = /bomber|jet|airlifter|turboprop|glider|drone|flyingWing|sr71|trainerProp/.test(ac.shape) || ac.role === 'tanker' || ac.role === 'transport';
       this.Ki = (heavy ? 0.07 : 0.12) * ac.vs * ac.vs / G;
+      this.calibrate(model);
       this.pitchMax = clamp(ac.roll * 0.12, 6, 30) * D2R;
       this.tau = ac.roll > 150 ? 0.12 : 0.35;
       this.gLoad = 1; this.alpha = 0; this.beta = 0; this.V = 0; this.mach = 0; this.stalled = false;
@@ -78,11 +77,58 @@
     }
     // mass factor including fuel: a full jet is about a fifth heavier than one near empty
     get mK() { return (this.massK || 1) * (0.88 + 0.22 * this.fuel); }
-    wave(M) {
+    baseWave(M) {
       const s = W.smooth;
-      if (this.ac.subsonic) return 1 + 9 * s(0.8, 1.0, M);
+      if (this.ac.subsonic) { const mc = this.mcrit || 0.8; return 1 + 9 * s(mc, mc + 0.2, M); }
       return 1 + 0.9 * s(0.88, 1.08, M) - 0.45 * s(1.2, 2.2, M);
     }
+    wave(M) {
+      const b = this.baseWave(M), c = this.waveC;
+      return c ? b * Math.exp(c * W.smooth(this.waveM1, this.waveM2, M)) : b;
+    }
+    // Fit the drag curve (and if need be the thrust lapse with height) so that level flight at full
+    // power tops out at the real sea-level speed and the real speed at altitude (WOS.SPEEDS)
+    calibrate(model) {
+      const ac = this.ac, sp = W.SPEEDS && W.SPEEDS[ac.id], T0 = this.thrustFull;
+      const kiK = model && model.userData && model.userData.sweepCfg ? 1.35 : 1;
+      const sig = h => Math.exp(-Math.max(0, h) / 8500);
+      const pf = V => ac.prop ? clamp(1.6 - 0.6 * V / ac.vmax, 0.3, 1.6) : 1;
+      const ind = (sg, V) => this.Ki * kiK * G * G / (sg * V * V + 1);
+      this.lapse = ac.lapse; this.waveC = 0;
+      const V1 = ac.vmax, M1 = V1 / W.speedOfSound(0);
+      if (!sp) { this.k0 = (T0 - ind(1, V1)) / (V1 * V1 * this.baseWave(M1)); this.vTop = [V1, V1, 1]; return; }
+      const h2 = sp[2], a2 = W.speedOfSound(h2), V2 = sp[1] < 4 ? sp[1] * a2 : sp[1] / 3.6, M2 = V2 / a2, s2 = sig(h2);
+      this.vTop = [V1, V2, h2];
+      // a subsonic airframe's drag rise starts just past its own top Mach
+      if (ac.subsonic) this.mcrit = clamp(Math.max(M1, M2) - 0.01, 0.6, 0.92);
+      this.k0 = (T0 - ind(1, V1)) / (V1 * V1 * this.baseWave(M1));
+      // drag needed at altitude for the thrust there to balance it at V2
+      const need = (lap) => (T0 * Math.pow(s2, lap) * pf(V2) - ind(s2, V2)) / (this.k0 * s2 * V2 * V2);
+      const solveLapse = (w2) => { // thrust lapse giving balance at V2 with wave factor w2
+        const t = (this.k0 * s2 * V2 * V2 * w2 + ind(s2, V2)) / (T0 * pf(V2));
+        return clamp(Math.log(Math.max(1e-4, t)) / Math.log(s2), 0.15, 1.6);
+      };
+      let ok = false;
+      if (M2 > M1 + 0.04) {
+        this.waveM1 = M1; this.waveM2 = M2;
+        // the correction may not make drag fall with speed (that would leave no top speed at all)
+        const cmin = -1.1 * (M2 - M1) / M2;
+        let c = Math.log(Math.max(1e-4, need(this.lapse)) / this.baseWave(M2));
+        if (c > 2.5) { c = 2.5; this.lapse = solveLapse(this.baseWave(M2) * Math.exp(c)); ok = true; }
+        else if (c >= cmin) ok = true;
+                this.waveC = ok ? c : 0;
+      } else { this.lapse = solveLapse(this.baseWave(M2)); ok = true; }
+      if (!ok) {
+        // fast at height but held back low down (intake and structural limits, as on the MiG-25,
+        // Tu-160, Mirage 2000): drag set by the speed at height, and near sea level the engines are
+        // throttled back once the dynamic pressure passes that of the low-level top speed
+        this.lapse = ac.lapse;
+        this.k0 = (T0 * Math.pow(s2, this.lapse) * pf(V2) - ind(s2, V2)) / (s2 * V2 * V2 * this.baseWave(M2));
+        this.qLim = 0.5 * V1 * V1; this.qLimM = M1 + 0.25;
+      }
+    }
+    // the most the aircraft does in level flight at this height (true airspeed, m/s)
+    topSpeedAt(alt) { const [a, b, h] = this.vTop; return a + (b - a) * clamp(alt / h, 0, 1); }
     get fwd() { return new T.Vector3(0, 0, -1).applyQuaternion(this.quat); }
     get up() { return new T.Vector3(0, 1, 0).applyQuaternion(this.quat); }
     get right() { return new T.Vector3(1, 0, 0).applyQuaternion(this.quat); }
@@ -116,10 +162,11 @@
     thrustAccel(sigma, V) {
       if (this.fuel <= 0 || this.engineOut) return 0;
       if (!this.engRun) return 0;
-      let full = this.thrustFull * Math.pow(sigma, this.ac.lapse) * (this._sf ? this._sf.thrust : 1) / this.mK;
+      let full = this.thrustFull * Math.pow(sigma, this.lapse) * (this._sf ? this._sf.thrust : 1) / this.mK;
       // ice in the engine intakes costs thrust until anti-ice clears it
       full *= 1 - 0.25 * (this.ice || 0);
       if (this.ac.prop) full *= clamp(1.6 - 0.6 * V / this.ac.vmax, 0.3, 1.6);
+      if (this.qLim) { const q = 0.5 * sigma * V * V, M = V / W.speedOfSound(this.pos.y); if (q > this.qLim * 0.98 && M < this.qLimM) full *= clamp(1 - (q / (this.qLim * 0.98) - 1) * 30, 0.03, 1); }
       const t = this.spool === undefined ? this.throttle : this.spool;
       if (this.ac.ab) return t <= 0.85 ? full * 0.62 * (t / 0.85) : full * (0.62 + 0.38 * (t - 0.85) / 0.15);
       return full * t;

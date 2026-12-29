@@ -391,11 +391,11 @@ void main() {
       const I = this.ils;
       if (I && !P.onGround) {
         const fs = Math.min(w, h) * 0.16;
-        x.strokeStyle = 'rgba(125,255,154,0.55)'; x.setLineDash([4, 6]);
+        x.strokeStyle = 'rgba(' + (W.HUDRGB || '125,255,154') + ',0.55)'; x.setLineDash([4, 6]);
         x.strokeRect(cx - fs, cy - fs, fs * 2, fs * 2); x.setLineDash([]);
         const lx = clamp(I.loc / 2.5, -1, 1) * fs, gy = clamp(I.gs / 0.7, -1, 1) * fs;
         x.strokeStyle = '#ff60ff'; x.beginPath(); x.moveTo(cx + lx, cy - fs); x.lineTo(cx + lx, cy + fs); x.moveTo(cx - fs, cy + gy); x.lineTo(cx + fs, cy + gy); x.stroke();
-        x.fillStyle = C.GREEN; x.font = '600 14px Bahnschrift, Arial'; x.textAlign = 'center';
+        x.fillStyle = C.GREEN; x.font = '600 14px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.textAlign = 'center';
         x.fillText('ILS ' + I.rwy + '   DME ' + (I.along / 1852).toFixed(1), cx, cy + fs + 18);
       }
       // DLZ scale beside the altitude box
@@ -404,12 +404,12 @@ void main() {
         const X = w * 0.82 - 30, Y0 = h * 0.3, H = h * 0.3, top = Math.max(z.rmax * 1.25, Math.min(z.d, z.rmax * 2.5));
         const yOf = r => Y0 + H - clamp(r / top, 0, 1) * H;
         x.strokeStyle = C.GREEN; x.beginPath(); x.moveTo(X, Y0); x.lineTo(X, Y0 + H); x.stroke();
-        const tick = (r, len, lab) => { const y = yOf(r); x.beginPath(); x.moveTo(X - len, y); x.lineTo(X, y); x.stroke(); x.font = '12px Bahnschrift, Arial'; x.textAlign = 'right'; x.fillStyle = C.GREEN; x.fillText(lab, X - len - 3, y); };
+        const tick = (r, len, lab) => { const y = yOf(r); x.beginPath(); x.moveTo(X - len, y); x.lineTo(X, y); x.stroke(); x.font = '12px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.textAlign = 'right'; x.fillStyle = C.GREEN; x.fillText(lab, X - len - 3, y); };
         tick(z.rmax, 14, 'MAX'); tick(z.rne, 10, 'NE'); tick(z.rmin, 14, 'MIN');
-        x.fillStyle = 'rgba(125,255,154,0.25)'; x.fillRect(X - 6, yOf(z.rne), 6, yOf(z.rmin) - yOf(z.rne));
+        x.fillStyle = 'rgba(' + (W.HUDRGB || '125,255,154') + ',0.25)'; x.fillRect(X - 6, yOf(z.rne), 6, yOf(z.rmin) - yOf(z.rne));
         const y = yOf(z.d); x.fillStyle = C.GREEN; x.beginPath(); x.moveTo(X + 2, y); x.lineTo(X + 12, y - 6); x.lineTo(X + 12, y + 6); x.closePath(); x.fill();
-        const st = z.d < z.rmin ? ['TOO CLOSE', C.AMBER] : z.d <= z.rne ? ['SHOOT · NO ESCAPE', C.GREEN] : z.d <= z.rmax ? ['IN RANGE', C.GREEN] : ['OUT OF RANGE', 'rgba(125,255,154,0.6)'];
-        x.textAlign = 'left'; x.font = '600 13px Bahnschrift, Arial'; x.fillStyle = st[1]; x.fillText(st[0], X + 16, y);
+        const st = z.d < z.rmin ? ['TOO CLOSE', C.AMBER] : z.d <= z.rne ? ['SHOOT · NO ESCAPE', C.GREEN] : z.d <= z.rmax ? ['IN RANGE', C.GREEN] : ['OUT OF RANGE', 'rgba(' + (W.HUDRGB || '125,255,154') + ',0.6)'];
+        x.textAlign = 'left'; x.font = '600 13px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillStyle = st[1]; x.fillText(st[0], X + 16, y);
         x.fillText((z.d / 1852).toFixed(1) + ' NM', X + 16, y + 16);
       }
       // CCRP: azimuth steering line and release cue
@@ -419,12 +419,12 @@ void main() {
         const sx = clamp(cx + c.cross * 0.08, cx - w * 0.15, cx + w * 0.15);
         x.strokeStyle = C.AMBER; x.beginPath(); x.moveTo(sx, cy - h * 0.25); x.lineTo(sx, cy + h * 0.2); x.stroke();
         const ry = cy - clamp(c.tRel, 0, 30) / 30 * h * 0.22; x.beginPath(); x.moveTo(sx - 14, ry); x.lineTo(sx + 14, ry); x.stroke();
-        x.font = '600 13px Bahnschrift, Arial'; x.textAlign = 'center'; x.fillStyle = C.AMBER;
+        x.font = '600 13px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.textAlign = 'center'; x.fillStyle = C.AMBER;
         x.fillText(g.ccrpArmed ? 'CCRP  RELEASE IN ' + Math.max(0, c.tRel).toFixed(1) + ' s' : 'CCRP  ' + W.keyName('weapon') + ' TO ARM', sx, cy + h * 0.2 + 16);
         if (pr.on) { x.beginPath(); x.rect(pr.x - 7, pr.y - 7, 14, 14); x.stroke(); }
       }
       // flags
-      x.font = '600 14px Bahnschrift, Arial'; x.textAlign = 'left';
+      x.font = '600 14px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.textAlign = 'left';
       let fy = h * 0.68;
       const flag = (txt, col) => { x.fillStyle = col; x.fillText(txt, 22, fy); fy += 18; };
       if (P.ice > 0.1) flag('ICE ' + Math.round(P.ice * 100) + '%' + (P.antiIce ? '  ANTI-ICE ON' : ''), P.antiIce ? C.CYAN : C.AMBER);
@@ -441,13 +441,13 @@ void main() {
       if (S && !S.done) {
         const bx = 22, by = h * 0.32;
         x.fillStyle = 'rgba(5,12,20,0.7)'; x.fillRect(bx - 8, by - 24, 300, 30 + this.STEPS.length * 22 + 30);
-        x.fillStyle = C.WHITE; x.font = '700 14px Bahnschrift, Arial'; x.fillText('START-UP  (' + W.keyName('startup') + ': next step)', bx, by - 8);
+        x.fillStyle = C.WHITE; x.font = '700 14px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillText('START-UP  (' + W.keyName('startup') + ': next step)', bx, by - 8);
         this.STEPS.forEach((st, i) => {
           const done = i < S.step, cur = i === S.step;
-          x.fillStyle = done ? '#2bd34a' : cur ? C.AMBER : 'rgba(233,241,247,0.5)'; x.font = (cur ? '700 ' : '500 ') + '14px Bahnschrift, Arial';
+          x.fillStyle = done ? '#2bd34a' : cur ? C.AMBER : 'rgba(233,241,247,0.5)'; x.font = (cur ? '700 ' : '500 ') + '14px ' + (W.HUDFONT || 'Bahnschrift, Arial');
           x.fillText((done ? '✓ ' : cur ? '▶ ' : '  ') + st, bx, by + 16 + i * 22);
         });
-        x.fillStyle = C.GREEN; x.font = '500 13px Bahnschrift, Arial';
+        x.fillStyle = C.GREEN; x.font = '500 13px ' + (W.HUDFONT || 'Bahnschrift, Arial');
         const rpm = S.phase === 'eng' && S.busy ? S.rpm : 0;
         x.fillText('APU ' + Math.round((S.apu || 0) * 100) + '%   ENG ' + (S.busy && S.phase === 'eng' ? (S.eng + 1) + ' N2 ' + Math.round(rpm * 100) + '%' : '-'), bx, by + 16 + this.STEPS.length * 22 + 6);
       }
@@ -496,7 +496,7 @@ void main() {
       const r = this.tgpRect; if (!g.tgp || !r) return;
       const C = COL();
       x.save(); x.strokeStyle = C.CYAN; x.lineWidth = 2; x.strokeRect(r.x, r.y, r.w, r.h);
-      x.font = '600 12px Bahnschrift, Arial'; x.fillStyle = C.CYAN; x.textAlign = 'left';
+      x.font = '600 12px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillStyle = C.CYAN; x.textAlign = 'left';
       const t = g.lockTarget, d = t ? t.pos.distanceTo(g.plane.pos) : 0;
       x.fillText('TGP  ' + (this.tgpQuad && this.tgpQuad.material.uniforms.uWhiteHot.value ? 'IR' : 'TV') + (t ? '  TRK  ' + (d / 1852).toFixed(1) + ' NM' : '  BORESIGHT'), r.x + 6, r.y + 14);
       if (this.tgpMasked) { x.fillStyle = C.AMBER; x.textAlign = 'center'; x.fillText('MASKED BY AIRFRAME', r.x + r.w / 2, r.y + r.h / 2); }

@@ -749,24 +749,24 @@
       if (g.rwr && (g.rwr.length || g.opts.mission.kind)) {
         const rx = 120, ry = h - 330, R = 58;
         x.fillStyle = 'rgba(5,12,20,0.55)'; x.beginPath(); x.arc(rx, ry, R + 8, 0, Math.PI * 2); x.fill();
-        x.strokeStyle = 'rgba(125,255,154,0.55)'; x.lineWidth = 1.5;
+        x.strokeStyle = 'rgba(' + (W.HUDRGB || '125,255,154') + ',0.55)'; x.lineWidth = 1.5;
         x.beginPath(); x.arc(rx, ry, R, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.arc(rx, ry, R * 0.5, 0, Math.PI * 2); x.stroke();
         x.beginPath(); x.moveTo(rx, ry - 5); x.lineTo(rx, ry + 5); x.moveTo(rx - 5, ry); x.lineTo(rx + 5, ry); x.stroke();
         const blink = Math.floor(performance.now() / 180) % 2 === 0;
-        x.font = '700 13px Bahnschrift, Arial'; x.textAlign = 'center';
+        x.font = '700 13px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.textAlign = 'center';
         g.rwr.forEach(c => {
           const rr = c.st === 'launch' ? R * 0.35 : c.st === 'lock' ? R * 0.62 : R * 0.88;
           const a = c.b * D2R, px = rx + Math.sin(a) * rr, py = ry - Math.cos(a) * rr;
-          const col = c.st === 'search' ? 'rgba(125,255,154,0.8)' : c.st === 'lock' ? C.AMBER : C.RED;
+          const col = c.st === 'search' ? 'rgba(' + (W.HUDRGB || '125,255,154') + ',0.8)' : c.st === 'lock' ? C.AMBER : C.RED;
           if (c.st === 'launch' && !blink) return;
           x.fillStyle = col; x.strokeStyle = col; x.fillText(c.sym, px, py);
           if (c.st !== 'search') { x.beginPath(); x.arc(px, py, 9, 0, Math.PI * 2); x.stroke(); }
         });
-        x.fillStyle = 'rgba(125,255,154,0.8)'; x.font = '11px Bahnschrift, Arial'; x.fillText('RWR', rx, ry + R + 20);
-        if (g.rwrLaunch && blink) { x.fillStyle = C.RED; x.font = '700 22px Bahnschrift, Arial'; x.fillText('MISSILE', w / 2, h * 0.64); }
+        x.fillStyle = 'rgba(' + (W.HUDRGB || '125,255,154') + ',0.8)'; x.font = '11px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillText('RWR', rx, ry + R + 20);
+        if (g.rwrLaunch && blink) { x.fillStyle = C.RED; x.font = '700 22px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillText('MISSILE', w / 2, h * 0.64); }
       }
       // radar, countermeasures and cautions (right of the weapons list)
-      x.textAlign = 'right'; x.font = '14px Bahnschrift, Arial';
+      x.textAlign = 'right'; x.font = '14px ' + (W.HUDFONT || 'Bahnschrift, Arial');
       let yy = h - 372;
       if (g.hasRadar) { x.fillStyle = g.radarOn ? C.GREEN : C.AMBER; x.fillText(g.radarOn ? 'RADAR ON' : 'RADAR SILENT', w - 24, yy); yy -= 20; }
       if (g.cm && (g.cm.flares || g.cm.chaff || g.opts.ac.role !== 'trainer')) { x.fillStyle = C.GREEN; x.fillText('FLR ' + Math.max(0, g.cm.flares) + '  CHF ' + Math.max(0, g.cm.chaff), w - 24, yy); yy -= 20; }
@@ -774,16 +774,16 @@
       const cs = W.Damage.cautions(P);
       if (cs.length) {
         const blink = Math.floor(performance.now() / 300) % 2 === 0;
-        x.textAlign = 'center'; x.font = '700 15px Bahnschrift, Arial';
+        x.textAlign = 'center'; x.font = '700 15px ' + (W.HUDFONT || 'Bahnschrift, Arial');
         cs.forEach((c, i) => { if (c[1] === 'red' && !blink && c[0] === 'ENG FIRE') return; x.fillStyle = c[1] === 'red' ? C.RED : C.AMBER; x.fillText(c[0], w / 2 - 250 + (i % 4) * 166, h - 28 - Math.floor(i / 4) * 20); });
       }
-      { const I = g.app.input; if (I.wantLock && !I.locked && !g.paused) { x.textAlign = 'center'; x.font = '600 14px Bahnschrift, Arial'; x.fillStyle = 'rgba(233,241,247,0.8)'; x.fillText('Click to capture the mouse for free look', w / 2, h - 60); } }
+      { const I = g.app.input; if (I.wantLock && !I.locked && !g.paused) { x.textAlign = 'center'; x.font = '600 14px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillStyle = 'rgba(233,241,247,0.8)'; x.fillText('Click to capture the mouse for free look', w / 2, h - 60); } }
       // communications menu
       if (g.comms && g.comms.open) {
         const bx = Math.round(w / 2 - 170), by = Math.round(h * 0.2), pad = g.app.input.device === 'gamepad';
         x.shadowBlur = 0; x.fillStyle = 'rgba(5,12,20,0.78)'; x.fillRect(bx - 10, by - 26, 360, 30 + W.COMMS.length * 22);
-        x.textAlign = 'left'; x.font = '600 14px Bahnschrift, Arial'; x.fillStyle = C.AMBER; x.fillText(pad ? 'COMMS  D-pad select · R-stick confirm' : 'COMMS  press 1–9, 0', bx, by - 10);
-        x.font = '14px Bahnschrift, Arial';
+        x.textAlign = 'left'; x.font = '600 14px ' + (W.HUDFONT || 'Bahnschrift, Arial'); x.fillStyle = C.AMBER; x.fillText(pad ? 'COMMS  D-pad select · R-stick confirm' : 'COMMS  press 1–9, 0', bx, by - 10);
+        x.font = '14px ' + (W.HUDFONT || 'Bahnschrift, Arial');
         W.COMMS.forEach((it, i) => { x.fillStyle = (pad && g.comms.sel === i) ? C.GREEN : C.WHITE; x.fillText(((i + 1) % 10) + '  ' + it.t, bx, by + 14 + i * 22); });
       }
       x.restore();

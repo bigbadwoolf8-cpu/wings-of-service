@@ -242,8 +242,10 @@ void main() {
   W.FX = {
     // condensation strength for tip vortices from load factor, angle of attack and humidity
     vortexK(G, alpha, V, hum, alt) {
-      const load = smooth(2.0, 6.0, G) * 0.85 + smooth(0.14, 0.3, Math.abs(alpha)) * 0.45;
-      const air = smooth(0.32, 0.9, hum + 0.12 * load) * (1 - 0.4 * smooth(6000, 12000, alt));
+      const load = smooth(W.FX.winter ? 1.6 : 2.0, 6.0, G) * 0.85 + smooth(0.14, 0.3, Math.abs(alpha)) * 0.45;
+      // cold winter air down low condenses at a lighter pull (mist streaming off the wings in a turn)
+      const cold = W.FX.winter ? 0.28 * (1 - smooth(1500, 4000, alt)) : 0;
+      const air = smooth(0.32, 0.9, hum + 0.12 * load + cold) * (1 - 0.4 * smooth(6000, 12000, alt));
       return Math.min(1, load * air) * smooth(50, 90, V);
     },
     update(flight, dt) {

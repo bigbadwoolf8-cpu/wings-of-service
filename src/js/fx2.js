@@ -578,6 +578,7 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
         const wx = W.WEATHER[w.atm.weatherKey] || {};
         if (f.rain) { const rel = new T.Vector3(0, -9, 0).sub(f.plane ? f.plane.vel : new T.Vector3()); f.rain.update(dt, rel, wx.rain && cam.y < 4200 ? Math.min(1, wx.rain) : 0); }
         w.terrain.shared.uWet.value += (((wx.rain ? 1 : 0) - w.terrain.shared.uWet.value) * dt * 0.05);
+        w.terrain.shared.uWinter.value = f.settings.season === 'summer' ? 0 : 1; if (W.TreeLib && W.TreeLib.uFrost) W.TreeLib.uFrost.value = w.terrain.shared.uWinter.value; if (W.FX) W.FX.winter = f.settings.season !== 'summer';
         if (f.ended === false || f.ended === undefined || true) {
           // fractal lightning when the storm flashes
           if (wx.lightning && (f.flash || 0) > 0.8 && !this.lt) this.lt = bolt(w, cam);

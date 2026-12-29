@@ -9,7 +9,7 @@
     joy: { roll: 0, pitch: 1, throttle: 2, yaw: 5, invRoll: false, invPitch: false, invThrottle: true, invYaw: false, fire: 0, weapon: 1, gear: 2, flaps: 3, brake: 4, hook: 5 },
     pad: { fire: 0, weapon: 1, flaps: 2, gear: 3, brake: 4, hook: 5, camera: 8, pause: 9, weaponCycle: 10, wingCycle: 11, launch: 12, nozzle: 13, target: 14, drop: 15, lights: -1, psm: -1, nvg: -1, tgp: -1, startup: -1, antiIce: -1 },
     rumble: true, invertPadPitch: false, padLook: 'auto', lookReturn: true,
-    mouseCapture: true, volume: 1.0, voice: true, warnVoice: true, chatter: true, flightModel: 'arcade', gloc: true, quality: 'medium', godRays: 'low', resolution: 'auto', showFps: false, timeOfDay: 'auto', weather: 'auto', units: 'imperial', cockpitView: true, guide: 'early', atc: true, atcTraffic: true, difficulty: 'standard', fov: 65, coldStart: false, turbulence: true, approachControl: 'weather', aiPhysics: true
+    mouseCapture: true, volume: 1.0, voice: true, warnVoice: true, chatter: true, flightModel: 'arcade', gloc: true, quality: 'medium', godRays: 'low', resolution: 'auto', showFps: false, timeOfDay: 'auto', weather: 'auto', units: 'imperial', hudStyle: 'clean', season: 'winter', cockpitView: true, guide: 'early', atc: true, atcTraffic: true, difficulty: 'standard', fov: 65, coldStart: false, turbulence: true, approachControl: 'weather', aiPhysics: true
   };
   W.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 

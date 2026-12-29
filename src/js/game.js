@@ -617,7 +617,7 @@
         if (agl < floor && !nearField && !nearShip && P.pos.y > 1) { if (t - M.lowT > 8) { M.quirks.lowFly++; this.hud.message('Below the training floor', W.HUDCOL.AMBER, 2); } M.lowT = t; }
         if (P.stalled && P.V > 10) { if (t - M.stallT > 5) M.quirks.stall++; M.stallT = t; }
         if (P.gLoad > P.ac.g + 0.25 && !P.fbw) { if (t - M.ogT > 5) { M.quirks.overG++; P.health -= 3; this.hud.message('OVER-G: airframe limit is ' + P.ac.g + ' G', W.HUDCOL.RED, 3); } M.ogT = t; }
-        const vlim = P.ac.vmax * 1.02 * Math.pow(Math.exp(-P.pos.y / 8500), -0.3);
+        const vlim = (P.topSpeedAt ? P.topSpeedAt(P.pos.y) : P.ac.vmax) * 1.04;
         if (P.V > vlim) { if (t - M.osT > 8) M.quirks.overspeed++; M.osT = t; }
       }
       M.lastIn.pitch = inp.pitch; M.lastIn.roll = inp.roll; M.lastG = P.gLoad;

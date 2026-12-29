@@ -104,6 +104,7 @@
     },
   };
   W.TreeLib = L;
+  L.uFrost = { value: 1 };
 
   // Leaf cards are mostly empty, so in the smaller mip levels the averaged alpha falls under the
   // cut-off and whole crowns vanish with distance. Alpha is raised with the mip level to keep the
@@ -135,7 +136,7 @@ float treeDither() { vec2 p = floor(gl_FragCoord.xy); return fract(52.9829189 * 
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = function (sh, r) {
       if (prev) prev.call(this, sh, r);
-      sh.uniforms.uNear = L.uNear; sh.uniforms.uBand = L.uBand;
+      sh.uniforms.uNear = L.uNear; sh.uniforms.uBand = L.uBand; sh.uniforms.uFrost = L.uFrost;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTreeD;' + (nearSide ? '' : '\nattribute float aCell; uniform float uRows;'))
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec4 tp = vec4(0.0, 0.0, 0.0, 1.0);
@@ -150,7 +151,14 @@ float treeDither() { vec2 p = floor(gl_FragCoord.xy); return fract(52.9829189 * 
         vMapUv = (vec2(mod(aCell, ${COLS}.0), floor(aCell / ${COLS}.0)) + uv) / vec2(${COLS}.0, uRows);
         #endif`);
       }
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FADE_GLSL)
+      // winter: snow lying on the upward faces of the branches
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { float upF = ${nearSide ? '0.0' : '0.32'};
+          #ifndef FLAT_SHADED
+          ${nearSide ? 'upF = smoothstep(0.2, 0.85, dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))) * 0.8;' : ''}
+          #endif
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.9), uFrost * upF); }`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFrost;\n' + FADE_GLSL)
         .replace('void main() {', `void main() {
         { float f = clamp((vTreeD - (uNear - uBand)) / uBand, 0.0, 1.0); float d = treeDither();
           ${nearSide ? 'if (d < f) discard;' : 'if (d >= f) discard;'} }`);

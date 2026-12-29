@@ -306,7 +306,8 @@ void main() {
   // colour grade by time of day and weather
   function grade(atm) {
     const h = atm ? atm.hours : 12, wk = atm ? atm.weatherKey : 'clear';
-    const G = { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1.05, con: 1.04, vig: 0.22 };
+    // cinematic base: cool, slightly lifted blue-grey shadows, clean highlights, gentle vignette
+    const G = { lift: [0.004, 0.008, 0.016], gamma: [1.0, 1.0, 0.98], gain: [0.98, 1.0, 1.03], sat: 0.96, con: 1.08, vig: 0.3 };
     const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
     const warm = Math.max(0, 1 - Math.abs(h - 6.5) / 1.8), dusk = Math.max(0, 1 - Math.abs(h - 18.2) / 1.8);
     G.gain = mix(G.gain, [1.07, 0.99, 0.88], warm * 0.8); G.lift = mix(G.lift, [0.0, 0.004, 0.02], warm);
@@ -324,6 +325,8 @@ void main() {
     let rho = 0.000012 + hum * 0.00002, H = 900, mist = 0, top = 250;
     const morning = Math.max(0, 1 - Math.abs(h - 6.8) / 2.2);
     mist = morning * (0.0004 + hum * 0.0006);
+    // winter valleys hold a thin mist all day
+    if (W.app && W.app.settings && W.app.settings.season !== 'summer' && !(atm && atm.night)) { mist = Math.max(mist, 0.00018 + hum * 0.00022); top = Math.max(top, 220); }
     if (wk === 'rain') { rho = 0.00008; H = 1200; mist = Math.max(mist, 0.0003); top = 500; }
     if (wk === 'storm') { rho = 0.00013; H = 1400; mist = Math.max(mist, 0.0005); top = 700; }
     if (wk === 'hazy') { rho = 0.00005; H = 1100; }

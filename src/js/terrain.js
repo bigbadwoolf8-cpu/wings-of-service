@@ -273,7 +273,7 @@ uniform sampler2D tGrass; uniform sampler2D tRock; uniform sampler2D tSand; unif
 uniform vec4 uRegion; uniform vec4 uCont; uniform vec4 uInner;
 uniform vec3 uSkyIrr; uniform vec3 uGroundIrr; uniform vec3 uHorizon; uniform vec3 uZenith; uniform float uTime;
 uniform vec4 uWind; uniform vec4 uShip; uniform vec4 uShip2;
-uniform sampler2D tRefl; uniform mat4 uReflVP; uniform float uReflOn; uniform float uReflPass; uniform float uWet;
+uniform sampler2D tRefl; uniform mat4 uReflVP; uniform float uReflOn; uniform float uReflPass; uniform float uWet; uniform float uWinter;
 varying vec3 vW; varying vec3 vT; varying vec3 vS; varying float vH;
 float smoothT(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -411,8 +411,9 @@ void main() {
   } else {
     // ---- land: splat weights from altitude, slope, sediment and water flow
     float h = vH;
-    float snowLine = 2350.0 + 220.0 * (macro - 0.5) + 200.0 * (n.z * 0.5 + n.x * 0.2);
-    float wSnow = smoothT(snowLine - 100.0, snowLine + 150.0, h) * (1.0 - smoothT(0.22, 0.34, slope));
+    // winter: snow down to the valley floors, thinning on the low ground and blown off steep rock
+    float snowLine = mix(2350.0 + 220.0 * (macro - 0.5), 240.0 + 260.0 * (macro - 0.5) - 120.0 * smoothT(0.4, 0.7, var), uWinter) + 200.0 * (n.z * 0.5 + n.x * 0.2);
+    float wSnow = smoothT(snowLine - 100.0 - 150.0 * uWinter, snowLine + 150.0, h) * (1.0 - smoothT(0.22 + 0.12 * uWinter, 0.34 + 0.16 * uWinter, slope));
     float wRock = smoothT(0.10 - 0.05 * smoothT(900.0, 1800.0, h), 0.2, slope) + smoothT(1700.0, 2300.0, h) * (1.0 - wSnow) * (0.6 + 0.4 * var) + smoothT(0.62, 0.7, var) * smoothT(800.0, 1400.0, h) * 0.8;
     float wSand = (1.0 - smoothT(1.5, 5.0, h)) + smoothT(0.8, 0.92, flow) * (1.0 - smoothT(0.03, 0.08, slope)) * 0.5;
     float soil = smoothT(0.55, 0.9, sed) * (1.0 - smoothT(0.08, 0.16, slope)) * (0.4 + 0.6 * var) * fm;
@@ -449,6 +450,9 @@ void main() {
     grass = mix(grass, grass * fieldTint, farm * (1.0 - smoothT(3000.0, 15000.0, dist)) * 0.8);
     float forest = smoothT(0.56, 0.68, macro) * (1.0 - smoothT(1500.0, 1800.0, h)) * (1.0 - farm);
     grass = mix(grass, grass * vec3(0.55, 0.66, 0.56), forest * 0.8);
+    // dark fir forest shows through the snow; dormant winter grass
+    wSnow *= 1.0 - 0.7 * forest * uWinter * (1.0 - smoothT(1100.0, 1500.0, h));
+    grass = mix(grass, vec3(dot(grass, vec3(0.33))) * mix(vec3(1.05, 1.0, 0.88), vec3(0.62, 0.74, 0.66), forest), 0.55 * uWinter);
     grass = mix(grass, vec3(dot(grass, vec3(0.33))) * vec3(1.25, 1.05, 0.72), smoothT(500.0, 1500.0, h) * (0.55 + 0.35 * var));
     grass *= mix(1.0, 0.75, smoothT(0.55, 0.85, flow)); // wetter along drainage lines
     grass = mix(grass, vec3(0.2, 0.16, 0.11) * (0.8 + 0.4 * cG.a), soil * 0.7); // bare soil and gravel on sediment fans
@@ -537,7 +541,7 @@ void main() {
         tGrass: { value: tx.mats[0] }, tRock: { value: tx.mats[1] }, tSand: { value: tx.mats[2] }, tSnow: { value: tx.mats[3] },
         uRegion: { value: new T.Vector4(Rg.ox, Rg.oz, Rg.cell, Rg.n) }, uCont: { value: new T.Vector4(C.ox, C.oz, C.cell, C.n) }, uM: { value: M },
         uWind: { value: new T.Vector4(0, 0, 0.6, 0.3) }, uShip: { value: new T.Vector4(0, 0, 0, -1) }, uShip2: { value: new T.Vector4(0, 0, 0, 0) },
-        tRefl: { value: null }, uReflVP: { value: new T.Matrix4() }, uReflOn: { value: 0 }, uReflPass: { value: 0 }, uWet: { value: 0 },
+        tRefl: { value: null }, uReflVP: { value: new T.Matrix4() }, uReflOn: { value: 0 }, uReflPass: { value: 0 }, uWet: { value: 0 }, uWinter: { value: 1 },
       };
       this.levels = [];
       for (let l = 0; l < n; l++) {
