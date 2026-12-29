@@ -39,10 +39,24 @@
     F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
     TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] , surf: ['rud'] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
-    KC135: { nose: '-z', len: 41.53, ids: ['KC135'], pg: { nose: 0.13, main: 0.53, half: 3.0, wr: 0.56, twinNose: 1, leg: 1.2, ground: -4.1, attachM: -1.7, attachN: -1.3 },
-      // the refuelling boom is modelled lowered: raised here to where it rides in cruise
-      fold: [{ hx: 1.6, poly: [[7.6, -1.3], [19.5, -6.2], [19.5, -8.2], [7.6, -2.9]], hinge: [-2.05, 8.4], angle: -0.42 }], refit: 1 },
-    // KC135: the modelled lettering and insignia are taken out when the file is prepared (kcclean.mjs)
+    KC135: { nose: '+z', len: 41.53, ids: ['KC135'] },
+    // user-supplied models, v3.8
+    TORNADO: { nose: '+x', len: 16.72, ids: ['TORNADO'], noz: [[0.55, -1.15, 7.15, 0.42], [-0.55, -1.15, 7.15, 0.42]], pg: { nose: 0.24, main: 0.58, half: 1.55 } },
+    SU34: { nose: '+x', len: 23.34, ids: ['SU34'], noz: [[1.15, -0.5, 8.4, 0.5], [-1.15, -0.5, 8.4, 0.5]] },
+    SU24: { nose: '+z', len: 22.67, ids: ['SU24M'], noz: [[0.55, -0.35, 10.0, 0.42], [-0.55, -0.35, 10.0, 0.42]] },
+    A400M: { nose: '+z', len: 45.1, ids: ['A400M'] },
+    C2: { nose: '-z', len: 17.32, ids: ['C2A'] },
+    C5: { nose: '-z', len: 75.31, ids: ['C5M'], pg: { nose: 0.13, main: 0.52, half: 3.0, cargo: 3, wr: 0.65, twinNose: 1, ground: -7.6, attachM: -6.1, attachN: -4.9 } },
+    VOYAGER: { nose: '+z', len: 58.8, ids: ['VOYAGER'] },
+    TU22M3: { nose: '+z', len: 42.46, ids: ['TU22M3'], noz: [[0.9, -1.6, 19.9, 0.7], [-0.9, -1.6, 19.9, 0.7]], pg: { nose: 0.14, main: 0.6, half: 3.3, wr: 0.55, twinNose: 1, ground: -4.9, attachM: -3.0, attachN: -3.1 } },
+    TU95: { nose: '+z', len: 46.2, ids: ['TU95', 'TU142', 'TU142RU'] },
+    B2: { nose: '-z', len: 21.0, ids: ['B2'] },
+    B1: { nose: '-z', len: 44.5, ids: ['B1B'], noz: [[2.9, -3.6, 11.0, 0.5], [4.1, -3.6, 11.0, 0.5], [-2.9, -3.6, 11.0, 0.5], [-4.1, -3.6, 11.0, 0.5]], pg: { nose: 0.13, main: 0.56, half: 2.2, wr: 0.55, twinNose: 1, ground: -5.0, attachM: -2.9, attachN: -2.3 } },
+    B52: { nose: '-z', len: 48.5, ids: ['B52'], pg: { nose: 0.3, main: 0.62, half: 1.9, wr: 0.6, twinNose: 1, cargo: 1 } },
+    MIG25: { nose: '+x', len: 19.75, ids: ['MIG25'], noz: [[0.55, -0.4, 9.3, 0.58], [-0.55, -0.4, 9.3, 0.58]] },
+    MIG31: { nose: '+x', len: 22.69, ids: ['MIG31'] },
+    KC46: { nose: '+z', len: 50.5, ids: ['KC46'] },
+    T7: { nose: '+x', len: 14.15, ids: ['T7A'], noz: [[0, -0.15, 6.9, 0.38]] },
     MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
     A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] , surf: ['stab'] },
   };
