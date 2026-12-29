@@ -154,7 +154,7 @@
     async title() {
       const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i)));
       const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0];
-      const ver = 'Version 3.9';
+      const ver = 'Version 3.9.1';
       let pilot = '';
       if (latest) {
         const n = W.NATIONS[latest.nation], br = n && n.branches[latest.branch];
@@ -314,7 +314,7 @@
         ['Launch / release brakes', 'D-pad up'], ['Nozzles (STOVL) / flares and chaff', 'D-pad down'], ['Target · drop load', 'D-pad left · right'], ['Change weapon · comms menu (wingmen, radar, fire handle)', 'L-stick click · R-stick click'], ['Camera · pause', 'View · Menu'], ['Look around (cockpit view)', 'Right stick']
       ] : [
         ['Pitch / roll', 'W S / A D or arrows'], ['Rudder', 'Q / E'], ['Throttle', 'Shift / Ctrl, 1–0, mouse wheel'],
-        ['Gear · flaps', 'G · F'], ['Wheel brakes (ground) · speed brake (air)', 'B'], ['Thrust vectoring PSM mode (Su-57, Su-30, Su-35, F-22)', '\\'], ['Night-vision goggles · targeting pod', '; · /'], ['Anti-ice · cold start next step', "' · Home"], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
+        ['Gear · flaps', 'G · F'], ['Wheel brakes (ground) · speed brake (air)', 'B'], ['Thrust vectoring PSM mode (Su-57, Su-30, Su-35, F-22)', '\\'], ['Night-vision goggles · targeting pod', '; · /'], ['Anti-ice · cold start next step', "' · Home"], ['Swing wings: auto · forward · back (F-14, Tornado, Su-24, Tu-22M3, B-1B, Tu-160)', '9'], ['Hook · nozzles', 'H · N'], ['Gun · weapon', 'Space / left click · X / right click'], ['Change weapon · target', 'R · T'],
         ['Launch / release brakes', 'C or Enter'], ['Drop load / sonobuoy / photo', 'J'], ['Flares · chaff', 'L · O'], ['Radar on / silent · fire handle', 'I · Y'], ['Comms menu: wingmen orders, AWACS', 'Tab, then 1–0'], ['Wingmen: attack · engage · rejoin · cover', 'F1 · F2 · F3 · F4'], ['Camera · time compression', 'V · ] and ['], ['Look around · glance left / right', 'Move the mouse (captive mouse) or hold right mouse and drag · Z / C (both: look back)'], ['Clock back / forward 30 min · change weather', ', and . · U'], ['End sortie early (when allowed) · pause', 'K · Esc']
       ];
       return '<div class="card keys"><h3>Controls' + (pad ? ' (gamepad)' : '') + '</h3><table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table></div>';
@@ -668,7 +668,7 @@
       const tab = this.setTab || 'flight';
       this.bg = 'brief';
       this.show(`
-        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.9</div></div>
+        <div class="topbar"><h2>Wings of Service <span class="muted small" style="text-transform:uppercase">Settings &amp; options</span></h2><div class="small muted" style="text-align:right;text-transform:uppercase">Version 3.9.1</div></div>
         <div class="tabs">${[['controls', 'Controls'], ['flight', 'Flight model & realism'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay']].map(t => '<button data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>').join('')}</div>
 
         <div class="tabpane" data-pane="flight"><h2 style="color:var(--gold)">Flight model &amp; realism settings</h2><div class="setgrid"><div>

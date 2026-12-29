@@ -451,6 +451,12 @@
           this.hud.message(P.psm ? 'PSM: angle-of-attack limiter off, nozzles at full authority. Pull hard and let go for a cobra; full rudder with power in a stall for a flat spin.' : 'PSM off: angle-of-attack limiter back on', P.psm ? W.HUDCOL.CYAN : W.HUDCOL.GREEN, 5);
         }
       }
+      if (I.action('sweep') && P.model.userData.wings) {
+        const order = ['auto', 'fwd', 'aft'], cur = P.sweepMode || 'auto';
+        P.sweepMode = order[(order.indexOf(cur) + 1) % 3]; W.audio.clunk();
+        const c = P.model.userData.sweepCfg;
+        this.hud.message(P.sweepMode === 'auto' ? 'Wing sweep: automatic' : P.sweepMode === 'fwd' ? 'Wing sweep: forward ' + c.min + '°' : 'Wing sweep: back ' + c.max + '°', W.HUDCOL.CYAN, 2);
+      }
       if (I.action('hook') && P.ac.hook) P.hook = !P.hook;
       this.flarePulse = (I.action('nozzle') && !P.ac.stovl) || I.action('lights');
       if (this.flarePulse && !P.onGround) W.EW.dropDecoys(this, P, I.device === 'gamepad' && I.action('nozzle') ? 'both' : 'flare');

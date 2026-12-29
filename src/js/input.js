@@ -69,7 +69,7 @@
     poll(dt) {
       const s = this.settings, st = this.state, k = this.keys;
       const actions = new Set();
-      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', NumpadEnter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm', F4: 'wingCover', Tab: 'comms', KeyO: 'chaff', KeyI: 'radar', KeyY: 'fireHandle', Backslash: 'psm', IntlBackslash: 'psm', Home: 'startup', Quote: 'antiIce', Semicolon: 'nvg', Slash: 'tgp' };
+      const mapKey = { KeyG: 'gear', KeyF: 'flaps', KeyH: 'hook', KeyB: 'brake', KeyV: 'camera', KeyT: 'target', KeyN: 'nozzle', Escape: 'pause', KeyP: 'pause', Enter: 'launch', NumpadEnter: 'launch', KeyC: 'launch', BracketRight: 'timeUp', BracketLeft: 'timeDown', KeyX: 'weapon', KeyR: 'weaponCycle', KeyJ: 'drop', KeyM: 'map', KeyL: 'lights', KeyK: 'endMission', Comma: 'clockBack', Period: 'clockFwd', KeyU: 'weatherCycle', F1: 'wingAttack', F2: 'wingEngage', F3: 'wingForm', F4: 'wingCover', Tab: 'comms', KeyO: 'chaff', KeyI: 'radar', KeyY: 'fireHandle', Backslash: 'psm', IntlBackslash: 'psm', Home: 'startup', Quote: 'antiIce', Semicolon: 'nvg', Slash: 'tgp', Digit9: 'sweep' };
       this.pressed.forEach(c => { if (mapKey[c]) actions.add(mapKey[c]); });
       if (this.pressed.has('Mouse2')) actions.add('weapon');
       // keyboard axes with smoothing
@@ -262,7 +262,7 @@
   // Name of the control for an action, matching the device the player is using
   W.keyName = function (action) {
     const pad = W.app && W.app.input && W.app.input.device === 'gamepad';
-    const K = { launch: 'C', target: 'T', end: 'K', flares: 'L', chaff: 'O', radar: 'I', fireHandle: 'Y', comms: 'Tab', gear: 'G', hook: 'H', nozzle: 'N', drop: 'J', weapon: 'X', startup: 'Home', antiIce: "'", nvg: ';', tgp: '/', psm: '\\' };
+    const K = { launch: 'C', target: 'T', end: 'K', flares: 'L', chaff: 'O', radar: 'I', fireHandle: 'Y', comms: 'Tab', gear: 'G', hook: 'H', nozzle: 'N', drop: 'J', weapon: 'X', startup: 'Home', antiIce: "'", nvg: ';', tgp: '/', psm: '\\', sweep: '9' };
     const P = { launch: 'D-pad up', target: 'D-pad left', end: 'Menu, End sortie', flares: 'D-pad down', chaff: 'D-pad down', radar: 'comms menu (R-stick click)', fireHandle: 'comms menu (R-stick click)', comms: 'R-stick click', gear: 'Y', hook: 'RB', nozzle: 'D-pad down', drop: 'D-pad right', weapon: 'B' };
     return (pad ? P : K)[action] || K[action] || action;
   };

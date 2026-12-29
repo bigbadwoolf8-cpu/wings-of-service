@@ -14,6 +14,20 @@
   W.clamp = clamp;
   W.speedOfSound = alt => 340.3 - 0.0041 * Math.min(Math.max(alt, 0), 11000);
 
+  // Swing wings: angle (deg) for the flight condition, as the F-14's computer schedules it: forward
+  // at low speed, back as the Mach number climbs; mode 'fwd' / 'aft' hold the wings there
+  W.sweepTarget = function (cfg, mach, gear, mode) {
+    if (mode === 'fwd') return cfg.min;
+    if (mode === 'aft') return cfg.max;
+    if (gear) return cfg.min;
+    const k = Math.min(1, Math.max(0, (mach - 0.45) / 0.5));
+    return cfg.min + (cfg.max - cfg.min) * k * k * (3 - 2 * k);
+  };
+  W.applySweep = function (model, deg) {
+    const ud = model.userData, cfg = ud.sweepCfg; if (!ud.wings || !cfg) return;
+    const d = (deg - cfg.at) * D2R;
+    ud.wings.forEach(w => { w.rotation.y = -w.userData.side * d; w.children.forEach(o => { if (o.userData.swivel !== undefined) o.rotation.y = o.userData.swivel + w.userData.side * d; }); });
+  };
   // slope of the terrain in degrees over a wheelbase or so (25 m either side)
   function terrainSlope(x, z) {
     const h = W.terrainHeight, d = 25;
@@ -460,6 +474,13 @@
         m.userData.gearLegs.forEach(g => { if (g.wheel) g.obj.position.y = g.y0 + o; else { g.obj.scale.y = Math.max(0.5, 1 - o / g.len); g.obj.position.y = g.y0 + o * 0.5; } });
       }
       if (m.userData.gear) m.userData.gear.visible = this.gear;
+      if (m.userData.wings) {
+        // wings move at about 7 degrees a second, like the real ones
+        const c = m.userData.sweepCfg, want = W.sweepTarget(c, this.mach || 0, this.gear && this.V < 120, this.sweepMode);
+        if (this.sweep === undefined) this.sweep = want;
+        this.sweep += Math.max(-7 * (dt || 0.016), Math.min(7 * (dt || 0.016), want - this.sweep));
+        W.applySweep(m, this.sweep);
+      }
       if (m.userData.hook) m.userData.hook.visible = this.hook;
       // afterburner plume: stage 0..1 above 85% throttle, only on aircraft that have reheat
       const sp = this.spool === undefined ? this.throttle : this.spool;
@@ -506,6 +527,7 @@
       if (this.attQ) this.model.quaternion.copy(this.attQ);
       else this.model.quaternion.setFromEuler(new T.Euler(this.pitch * D2R, -this.hdg * D2R, -this.bank * D2R, 'YXZ'));
       if (this.model.userData.props) this.model.userData.props.forEach(p => { p.rotation.z += 0.34; });
+      if (this.model.userData.wings) { const want = W.sweepTarget(this.model.userData.sweepCfg, this.speed / 320, false); this.sweep = this.sweep === undefined ? want : this.sweep + Math.max(-0.12, Math.min(0.12, want - this.sweep)); W.applySweep(this.model, this.sweep); }
     }
     remove(scene) { scene.remove(this.model); }
   }

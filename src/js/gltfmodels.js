@@ -33,25 +33,25 @@
     HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'], pg: { nose: 0.2, main: 0.57, half: 1.73 } },
     JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]], fold: [{ hx: 0.7, poly: [[-1.98, 0.98], [-2.5, 2.3], [-2.95, 2.3], [-3.3, 1.58], [-2.73, 0.98]], hinge: [1.0, -2.09], angle: -0.8 }] },
     SU25: { nose: '-z', len: 15.53, ids: ['SU25'], gen: [0, 0.6, -4.2] , surf: ['stab', 'rud'] },
-    TU160: { nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
+    TU160: { sweep: { pivot: [9.8, -2.3, 2.5], box: [10.0, 29.5, -3.3, -1.1, -2.2, 11.2], at: 22, min: 20, max: 65 },  nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
     C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } , surf: ['stab', 'rud'] },
     C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } , surf: ['stab'] },
-    F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
+    F14: { sweep: { pivot: [2.7, 0.25, 1.0], box: [2.72, 6.4, 0.06, 0.9, -1.2, 9.9], at: 68, min: 20, max: 68 },  nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
     TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] , surf: ['rud'] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
     KC135: { nose: '+z', len: 41.53, ids: ['KC135'] },
     // user-supplied models, v3.8
-    TORNADO: { nose: '+x', len: 16.72, ids: ['TORNADO'], noz: [[0.55, -1.15, 7.15, 0.42], [-0.55, -1.15, 7.15, 0.42]], pg: { nose: 0.24, main: 0.58, half: 1.55 } },
+    TORNADO: { sweep: { pivot: [1.95, -0.95, 0.8], box: [1.97, 7.6, -2.5, -0.35, -1.6, 3.7], at: 28, min: 25, max: 67 },  nose: '+x', len: 16.72, ids: ['TORNADO'], noz: [[0.55, -1.15, 7.15, 0.42], [-0.55, -1.15, 7.15, 0.42]], pg: { nose: 0.24, main: 0.58, half: 1.55 } },
     SU34: { nose: '+x', len: 23.34, ids: ['SU34'], noz: [[1.15, -0.5, 8.4, 0.5], [-1.15, -0.5, 8.4, 0.5]] },
-    SU24: { nose: '+z', len: 22.67, ids: ['SU24M'], noz: [[0.55, -0.35, 10.0, 0.42], [-0.55, -0.35, 10.0, 0.42]] },
+    SU24: { sweep: { pivot: [2.45, -0.1, 3.2], box: [2.47, 8.6, -0.8, 0.9, 1.0, 5.6], at: 16, min: 16, max: 69 },  nose: '+z', len: 22.67, ids: ['SU24M'], noz: [[0.55, -0.35, 10.0, 0.42], [-0.55, -0.35, 10.0, 0.42]] },
     A400M: { nose: '+z', len: 45.1, ids: ['A400M'] },
     C2: { nose: '-z', len: 17.32, ids: ['C2A'] },
     C5: { nose: '-z', len: 75.31, ids: ['C5M'], pg: { nose: 0.13, main: 0.52, half: 3.0, cargo: 3, wr: 0.65, twinNose: 1, ground: -7.6, attachM: -6.1, attachN: -4.9 } },
     VOYAGER: { nose: '+z', len: 58.8, ids: ['VOYAGER'] },
-    TU22M3: { nose: '+z', len: 42.46, ids: ['TU22M3'], noz: [[0.9, -1.6, 19.9, 0.7], [-0.9, -1.6, 19.9, 0.7]], pg: { nose: 0.14, main: 0.6, half: 3.3, wr: 0.55, twinNose: 1, ground: -4.9, attachM: -3.0, attachN: -3.1 } },
+    TU22M3: { sweep: { pivot: [5.6, -2.8, 3.5], box: [5.62, 18.2, -3.7, -1.9, -1.2, 10.6], at: 30, min: 20, max: 65 },  nose: '+z', len: 42.46, ids: ['TU22M3'], noz: [[0.9, -1.6, 19.9, 0.7], [-0.9, -1.6, 19.9, 0.7]], pg: { nose: 0.14, main: 0.6, half: 3.3, wr: 0.55, twinNose: 1, ground: -4.9, attachM: -3.0, attachN: -3.1 } },
     TU95: { nose: '+z', len: 46.2, ids: ['TU95', 'TU142', 'TU142RU'], propCyl: [[5.8, -1.9, -10.8, -9.2, 2.6], [-5.8, -1.9, -10.8, -9.2, 2.6], [11.5, -1.6, -7.8, -6.2, 2.6], [-11.5, -1.6, -7.8, -6.2, 2.6]] },
     B2: { nose: '-z', len: 21.0, ids: ['B2'] },
-    B1: { nose: '-z', len: 44.5, ids: ['B1B'], noz: [[2.9, -3.6, 11.0, 0.5], [4.1, -3.6, 11.0, 0.5], [-2.9, -3.6, 11.0, 0.5], [-4.1, -3.6, 11.0, 0.5]], pg: { nose: 0.13, main: 0.56, half: 2.2, wr: 0.55, twinNose: 1, ground: -5.0, attachM: -2.9, attachN: -2.3 } },
+    B1: { sweep: { pivot: [7.2, -2.5, 2.0], box: [7.4, 21.2, -3.5, -1.3, -2.2, 10.2], at: 25, min: 15, max: 67.5 },  nose: '-z', len: 44.5, ids: ['B1B'], noz: [[2.9, -3.6, 11.0, 0.5], [4.1, -3.6, 11.0, 0.5], [-2.9, -3.6, 11.0, 0.5], [-4.1, -3.6, 11.0, 0.5]], pg: { nose: 0.13, main: 0.56, half: 2.2, wr: 0.55, twinNose: 1, ground: -5.0, attachM: -2.9, attachN: -2.3 } },
     B52: { nose: '-z', len: 48.5, ids: ['B52'], pg: { nose: 0.3, main: 0.62, half: 1.9, wr: 0.6, twinNose: 1, cargo: 1 } },
     MIG25: { nose: '+x', len: 19.75, ids: ['MIG25'], noz: [[0.55, -0.4, 9.3, 0.58], [-0.55, -0.4, 9.3, 0.58]] },
     MIG31: { nose: '+x', len: 22.69, ids: ['MIG31'] },
@@ -154,6 +154,40 @@
   // Propellers of multi-engine aircraft: connected pieces that are thin along the flight axis and lie
   // off the centre line are grouped by engine; a group about as tall as it is wide is a propeller
   // (blades and spinner). Each one becomes its own mesh so it can turn about its own hub.
+  // Swing wings: the outer panels (triangles inside the box, and its mirror image) each become a mesh
+  // turning about the pivot; at = sweep (deg) the file is modelled at
+  function sweepWings(root, sw) {
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3(), out = [];
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position && !(o.material && o.material.transparent) && o.name !== 'gear_split' && o.name !== 'prop_split') meshes.push(o); });
+    const [x0, x1, y0, y1, z0, z1] = sw.box;
+    [1, -1].forEach(side => {
+      const hub = new T.Group(); hub.name = 'wing_pivot'; hub.position.set(side * sw.pivot[0], sw.pivot[1], sw.pivot[2]); hub.userData.side = side; root.add(hub);
+      meshes.forEach(o => {
+        const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
+        const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+        // a triangle goes with the panel when its centre is in the box (big low-poly triangles run
+        // from the glove to the tip, so all three corners rarely are)
+        const wp = new Float32Array(P.count * 3);
+        for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); wp[k * 3] = v.x; wp[k * 3 + 1] = v.y; wp[k * 3 + 2] = v.z; }
+        const keep = [], gi = [];
+        for (let t = 0; t < tri; t++) {
+          const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+          const cx = (wp[a * 3] + wp[b * 3] + wp[c * 3]) / 3 * side, cy = (wp[a * 3 + 1] + wp[b * 3 + 1] + wp[c * 3 + 1]) / 3, cz = (wp[a * 3 + 2] + wp[b * 3 + 2] + wp[c * 3 + 2]) / 3;
+          const inC = cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1 && cz >= z0 && cz <= z1;
+          // all corners must at least be on this side of the fuselage and inside the height band
+          const ok = inC && [a, b, c].every(q => wp[q * 3] * side > x0 * 0.7 && wp[q * 3 + 1] >= y0 - 0.3 && wp[q * 3 + 1] <= y1 + 0.3);
+          (ok ? gi : keep).push(a, b, c);
+        }
+        if (!gi.length) return;
+        const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
+        const pm = new T.Mesh(compactGeometry(gm, gi), o.material); pm.name = 'wing_split'; pm.castShadow = true; pm.receiveShadow = true;
+        pm.applyMatrix4(M); pm.position.sub(hub.position); hub.add(pm);
+      });
+      if (hub.children.length) out.push(hub); else root.remove(hub);
+    });
+    return out;
+  }
   // Propellers given by hand as cylinders [x, y, z0, z1, r] (for models whose blades are welded to
   // the nacelle): the triangles inside each become a mesh turning about the cylinder's axis
   function cylProps(root, list) {
@@ -692,6 +726,7 @@
         const meta = analyse(root, bb, cfg, k);
         if (pr) { meta.props = [pr.mesh]; meta.disc = pr.disc; }
         if (multi && multi.length) { meta.props = multi; meta.hubs = true; }
+        if (cfg.sweep) { const ws = sweepWings(root, cfg.sweep); if (ws.length === 2) meta.wings = ws; else console.warn('model ' + k + ': swing wings not found'); }
         {
           // anti-collision beacon on the top skin of the spine, behind the cockpit
           root.updateMatrixWorld(true);
@@ -751,7 +786,7 @@
     // the nation's insignia on the upper wings and the fuselage sides
     if (ins && W.insigniaMaterial && meta.decal) {
       const d = meta.decal, sz = Math.min(2.2, Math.max(0.6, d.chord * 0.45)), im = W.insigniaMaterial(ins);
-      [1, -1].forEach(sx => { const p = new T.Mesh(new T.PlaneGeometry(sz, sz), im); p.rotation.x = -Math.PI / 2; p.position.set(sx * d.x, d.y + 0.1 + d.chord * 0.035 + 0.03, d.z); p.renderOrder = 3; grp.add(p); });
+      [1, -1].forEach(sx => { const p = new T.Mesh(new T.PlaneGeometry(sz, sz), im); p.rotation.x = -Math.PI / 2; p.position.set(sx * d.x, d.y + 0.1 + d.chord * 0.035 + 0.03, d.z); p.renderOrder = 3; p.userData.decal = true; grp.add(p); });
     }
     // map the template's special meshes to the clone (same traversal order)
     const srcList = [], dstList = [];
@@ -782,6 +817,7 @@
       piv.attach(o); props.push(piv);
     });
     if (props.length) grp.userData.props = props;
+    if (meta.wings) { grp.userData.wings = meta.wings.map(map).filter(Boolean); grp.userData.sweepCfg = t.cfg.sweep; }
     if (meta.disc) { const d = map(meta.disc); if (d) grp.userData.propDisc = d; }
     // afterburner plumes
     if (ac.ab) {
@@ -795,12 +831,20 @@
     const lamp = c => new T.Mesh(new T.SphereGeometry(0.08, 8, 6), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(3) }));
     const g = lamp(0x30ff60); g.position.copy(meta.tips[0]); grp.add(g);
     const r = lamp(0xff3030); r.position.copy(meta.tips[1]); grp.add(r);
+    // on swing wings the tip lights ride on the moving panels
+    if (grp.userData.wings) { grp.updateMatrixWorld(true); [g, r].forEach(l => { const w = grp.userData.wings.find(h => Math.sign(l.position.x) === h.userData.side); if (w) w.attach(l); }); }
     const bc = lamp(0xff2020); bc.position.copy(meta.beacon); grp.add(bc); grp.userData.beacon = bc;
     grp.userData.tips = meta.tips.map(v => v.clone());
     const tz = (meta.tips[0].z + meta.tips[1].z) / 2;
     grp.userData.vapor = { z: tz - meta.length * 0.12, y: 0, r: Math.max(meta.span * 0.36, 1.5) };
     grp.userData.length = meta.length; grp.userData.span = meta.span; grp.userData.gearH = meta.gearH;
+    const nKids = grp.children.length;
     grp.userData.stores = (meta.slots && (ac.aam || ac.bombs) && W.hangStores) ? W.hangStores(grp, ac, meta.slots) : { aam: [], bomb: [] };
+    // stores and pylons out on swing wings travel with the panel and swivel to stay pointing ahead
+    if (grp.userData.wings) {
+      const px = t.cfg.sweep.pivot[0]; grp.updateMatrixWorld(true);
+      grp.children.slice(nKids).concat(grp.children.filter(o => o.userData.decal)).forEach(o => { if (Math.abs(o.position.x) <= px) return; const w = grp.userData.wings.find(h => Math.sign(o.position.x) === h.userData.side); if (!w) return; w.attach(o); if (!o.userData.decal) o.userData.swivel = o.rotation.y; });
+    }
     if (meta.eye) grp.userData.eye = meta.eye.clone();
     grp.userData.cockpit = !!(CFG[BY_ID[ac.id]].pit && meta.eye);
     if (CFG[BY_ID[ac.id]].gen) grp.userData.genEyeCfg = new T.Vector3().fromArray(CFG[BY_ID[ac.id]].gen);
