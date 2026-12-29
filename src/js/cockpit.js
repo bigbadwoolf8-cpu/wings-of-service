@@ -136,9 +136,11 @@
   // Build a cockpit around the eye (eye at the origin of the returned group, looking -Z)
   W.buildGenericCockpit = function (ac) {
     const kind = W.cockpitKind(ac), g = new T.Group();
-    const dark = M(0x2a2e33), frame = M(0x3b4046, { metalness: 0.35 }), black = M(0x111315);
+    // lit a little from within so the panel reads in the shade of the canopy rail
+    const glow = c => ({ emissive: new T.Color(c) });
+    const dark = M(0x4a5056, glow(0x4a5056)), frame = M(0x5a6068, Object.assign({ metalness: 0.35 }, glow(0x5a6068))), black = M(0x26292c, glow(0x26292c));
     const pt = panelTex(kind);
-    const screen = new T.MeshStandardMaterial({ map: pt, emissiveMap: pt, emissive: new T.Color(0x9a9a9a), roughness: 0.6, metalness: 0 });
+    const screen = new T.MeshStandardMaterial({ map: pt, emissiveMap: pt, emissive: new T.Color(0xd0d0d0), roughness: 0.6, metalness: 0 });
     if (kind === 'heavy') {
       // two-pilot flight deck; eye in the left seat at x = 0, centre line at x = +0.5
       const cx = 0.5;
@@ -154,7 +156,7 @@
       const roof = box(2.4, 0.06, 1.2, dark); roof.position.set(cx, 0.48, 0.25); g.add(roof);
       // window frame posts
       const ys = -0.05, yt = 0.42, zf = -0.82;
-      [-0.68, -0.15, 0.5, 1.15, 1.68].forEach((x, i) => g.add(bar(new T.Vector3(cx + (x - 0.5) * 1.0 - (i === 2 ? 0 : 0), ys, zf - (i === 0 || i === 4 ? -0.35 : 0)), new T.Vector3(cx + (x - 0.5) * 0.85, yt, zf + 0.25), 0.035, frame)));
+      [-0.68, -0.15, 0.5, 1.15, 1.68].forEach((x, i) => g.add(bar(new T.Vector3(cx + (x - 0.5) * 1.0 - (i === 2 ? 0 : 0), ys, zf - (i === 0 || i === 4 ? -0.35 : 0)), new T.Vector3(cx + (x - 0.5) * 0.85, yt, zf + 0.25), 0.022, frame)));
       g.add(bar(new T.Vector3(cx - 1.15, ys, -0.45), new T.Vector3(cx + 1.15, ys, -0.45), 0.03, frame));
       // side walls under the side windows
       [-1, 1].forEach(s => { const wl = box(0.06, 0.55, 1.6, dark); wl.position.set(cx + s * 1.2, -0.45, 0.1); g.add(wl); const sw = bar(new T.Vector3(cx + s * 1.18, ys, -0.45), new T.Vector3(cx + s * 1.18, yt, 0.6), 0.03, frame); g.add(sw); });
@@ -179,9 +181,9 @@
       const grip = box(0.04, 0.11, 0.05, black); grip.position.set(jet ? 0.3 : 0, -0.55, -0.41); g.add(grip);
       const thr = box(0.05, 0.08, 0.1, black); thr.position.set(-0.33, -0.52, -0.2); g.add(thr);
       // canopy bow (windscreen frame) and rails
-      g.add(arch(-0.6, 0.44, jet ? 0.5 : 0.44, -0.18, 0.028, frame, 0.05, Math.PI - 0.05));
-      if (!jet) g.add(arch(0.35, 0.46, 0.46, -0.18, 0.03, frame, 0.05, Math.PI - 0.05));
-      [-1, 1].forEach(s => g.add(bar(new T.Vector3(s * 0.44, -0.19, -0.6), new T.Vector3(s * 0.46, -0.19, 0.9), 0.025, frame)));
+      g.add(arch(-0.6, 0.44, jet ? 0.5 : 0.44, -0.18, 0.016, frame, 0.05, Math.PI - 0.05));
+      if (!jet) g.add(arch(0.35, 0.46, 0.46, -0.18, 0.018, frame, 0.05, Math.PI - 0.05));
+      [-1, 1].forEach(s => g.add(bar(new T.Vector3(s * 0.44, -0.19, -0.6), new T.Vector3(s * 0.46, -0.19, 0.9), 0.016, frame)));
       // a mirror on the bow
       const mir = box(0.16, 0.05, 0.01, M(0x9aa3ab, { metalness: 0.9, roughness: 0.15 })); mir.position.set(0, 0.2, -0.58); g.add(mir);
     }

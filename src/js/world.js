@@ -28,7 +28,7 @@
         if (!best || sl < best.sl) best = { x, z, h, sl };
       }
       if (best && best.sl < 40) {
-        const nearBase = Math.hypot(best.x, best.z) < 3800 || Math.hypot(best.x - W.RANGE.x, best.z - W.RANGE.z) < 3200 || (W.AIRFIELDS || []).some(a => Math.hypot(best.x - a.x, best.z - a.z) < 3800);
+        const nearBase = (W.CITY_SITES || []).some(c => Math.hypot(best.x - c.x, best.z - c.z) < c.half + 2500) || Math.hypot(best.x, best.z) < 3800 || Math.hypot(best.x - W.RANGE.x, best.z - W.RANGE.z) < 3200 || (W.AIRFIELDS || []).some(a => Math.hypot(best.x - a.x, best.z - a.z) < 3800);
         if (!nearBase) t = { i, j, x: best.x, z: best.z, h: best.h, r: 220 + hash(i, j) * 420 * (1 - best.sl / 60), seed: (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0 };
       }
     }
@@ -331,6 +331,7 @@ void main() {
       this.decor = new Decor(s, o.quality, renderer);
       this.buildAirfield();
       this.buildOutlying();
+      this.cities = W.Cities ? new W.Cities(s, o.quality) : null;
       this.buildBaseDetail();
       this.towns = W.Towns ? new W.Towns(s, o.quality, this) : null;
       this.buildRoads();
@@ -520,11 +521,12 @@ void main() {
     }
     groundHeight(x, z) { return Math.max(0, W.terrainHeight(x, z)); }
     // prepare: once at start, builds everything near the start point and the first environment map
-    prepare(camPos) { this.terrain.update(camPos); this.terrain.updateShadows(this.renderer, true); this.decor.update(camPos.x, camPos.z, true, camPos.y, 0.5); if (this.towns) this.towns.update(camPos, true); this.atm.update(0, camPos, this.scene, true); }
+    prepare(camPos) { if (this.cities) this.cities.update(camPos); this.terrain.update(camPos); this.terrain.updateShadows(this.renderer, true); this.decor.update(camPos.x, camPos.z, true, camPos.y, 0.5); if (this.towns) this.towns.update(camPos, true); this.atm.update(0, camPos, this.scene, true); }
     update(dt, camPos, plane) {
       this.terrain.update(camPos); this.terrain.updateShadows(this.renderer);
       this.decor.update(camPos.x, camPos.z, false, camPos.y, dt);
       if (this.towns) this.towns.update(camPos);
+      if (this.cities) this.cities.update(camPos);
       this.sky.position.copy(camPos);
       this.atm.update(dt, camPos, this.scene);
       this.night = this.atm.night;
@@ -590,7 +592,7 @@ void main() {
     }
     add(obj) { this.scene.add(obj); this.objects.push(obj); return obj; }
     dispose() {
-      if (W.FX) W.FX.clear(this); if (this.cityLights) this.cityLights.dispose(); this.terrain.dispose(); this.decor.dispose(); if (this.towns) this.towns.dispose(); this.clouds.dispose(); this.atm.dispose();
+      if (W.FX) W.FX.clear(this); if (this.cityLights) this.cityLights.dispose(); this.terrain.dispose(); this.decor.dispose(); if (this.towns) this.towns.dispose(); if (this.cities) this.cities.dispose(); this.clouds.dispose(); this.atm.dispose();
       this.scene.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
     }
   }

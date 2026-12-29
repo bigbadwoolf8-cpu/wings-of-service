@@ -7,6 +7,59 @@
   const clamp = W.clamp;
 
   const pickW = a => a[Math.floor(Math.random() * a.length)];
+  // swap the canopy glass for a clear material and give the cockpit interior a little light of its
+  // own; undone when the camera leaves the cockpit
+  let clearGlass = null;
+  function isIn(o, root) { for (let p = o; p; p = p.parent) if (p === root) return true; return false; }
+  const PIT = { uEye: { value: new T.Vector3() }, uR: { value: 1.6 } };
+  const clipCache = new Map();
+  function clipMat(m) {
+    let k = clipCache.get(m); if (k) return k;
+    k = m.clone(); const prev = m.onBeforeCompile, pk = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
+    k.onBeforeCompile = function (sh, r) {
+      if (prev) prev.call(this, sh, r);
+      sh.uniforms.uPitEye = PIT.uEye; sh.uniforms.uPitR = PIT.uR;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPitW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPitW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPitW; uniform vec3 uPitEye; uniform float uPitR;').replace('void main() {', 'void main() {\n  if (distance(vPitW, uPitEye) < uPitR) discard;');
+    };
+    k.customProgramCacheKey = () => pk() + 'pitClip';
+    clipCache.set(m, k); return k;
+  }
+  W.PIT_CLIP = PIT;
+  function dressCockpit(model, eye, on, hideNear, keep) {
+    if (!clearGlass) clearGlass = new T.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.06, roughness: 0.05, metalness: 0, depthWrite: false, side: T.DoubleSide, envMapIntensity: 0.35 });
+    const box = new T.Box3(), c = new T.Vector3();
+    model.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(model.matrixWorld).invert();
+    model.traverse(o => {
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+      const ud = o.userData;
+      if (!on) {
+        if (ud.pitMat) { if (o.material !== clearGlass && !o.material.customProgramCacheKey().endsWith('pitClip')) o.material.dispose(); o.material = ud.pitMat; ud.pitMat = null; }
+        if (ud.pitShadow !== undefined) { o.castShadow = ud.pitShadow; ud.pitShadow = undefined; }
+        if (ud.pitVis !== undefined) { o.visible = ud.pitVis; ud.pitVis = undefined; }
+        return;
+      }
+      if (keep && isIn(o, keep)) return;
+      const m = o.material;
+      const glass = m.transparent || (m.transmission || 0) > 0 || /glass|canop|visor|wind/i.test(m.name || '') || /glass|canop/i.test(o.name || '');
+      if (glass && !hideNear) { ud.pitMat = m; o.material = clearGlass; ud.pitShadow = o.castShadow; o.castShadow = false; return; }
+      // parts near the pilot's eye: lit from within (the panel glow and the light through the canopy)
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+      box.getCenter(c);
+      const dEye = c.distanceTo(eye), size = box.getSize(new T.Vector3()).length();
+      // a built-in cockpit stands in for the model's own: whatever of the airframe lies within a
+      // bubble round the eye (seats, frames, the model's own panels and canopy) is not drawn
+      if (hideNear) { ud.pitMat = m; o.material = clipMat(m); return; }
+      if (!hideNear && dEye < 2.6 && size < 6 && m.color) {
+        const k = m.clone(); ud.pitMat = m;
+        if (k.emissive) { k.emissive.copy(m.color).multiplyScalar(0.22); k.emissiveIntensity = 1; if (m.map && !k.emissiveMap) k.emissiveMap = m.map; }
+        o.material = k;
+      }
+    });
+  }
+
   class Flight {
     constructor(app) {
       this.app = app;
@@ -165,10 +218,23 @@
       const pit = inCockpit && ud.cockpit && ud.eye && S.cockpitView !== false;
       const gen = inCockpit && !pit && S.cockpitView !== false && W.setGenericCockpit;
       if (!gen && ud.genPit && ud.genPit.visible) W.setGenericCockpit(P.model, P.ac, false);
+      // from inside a modelled cockpit the canopy is made nearly clear (no tint, no shadow on the
+      // pilot) and the panel lit a little, so the world outside and the instruments can be seen
+      if (!inCockpit && this._dressed) { dressCockpit(this._dressed, null, false); this._dressed = null; }
       const near = inCockpit ? 0.04 : 0.5;
       if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
       if (inCockpit) {
         let eye = pit ? ud.eye : gen ? W.setGenericCockpit(P.model, P.ac, true) : null;
+        const want = eye ? P.model : null, mode = pit ? 'pit' : 'gen';
+        if (this._dressed && (this._dressed !== want || this._dressMode !== mode)) { dressCockpit(this._dressed, null, false); this._dressed = null; }
+        if (want && !this._dressed) { dressCockpit(P.model, eye, true, !pit, ud.genPit); this._dressed = P.model; this._dressMode = mode; }
+        if (!pit && ud.genPit) {
+          // the bubble follows the head; the built-in panel's own light is set against the exposure
+          PIT.uR.value = ud.genPit.userData.kind === 'heavy' ? 2.3 : 1.25;
+          const inv = W.ATM && W.ATM.U.uInvExp ? W.ATM.U.uInvExp.value : 1;
+          if (!ud.genPit.userData.mats) { const ms = new Set(); ud.genPit.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(q => { if (q.emissive) ms.add(q); }); }); ud.genPit.userData.mats = [...ms]; ud.genPit.userData.mats.forEach(q => { q.userData.ei = q.emissiveMap ? 0.5 : 0.8; }); }
+          ud.genPit.userData.mats.forEach(q => { q.emissiveIntensity = q.userData.ei * Math.min(12, inv); });
+        }
         if (eye) {
           // inside the cockpit: eye point of the model, moved with the airframe, the head turned by
           // free look (leaning a little towards the side it looks at), small shake from g and buffet
@@ -176,6 +242,7 @@
           const head = this._head = this._head || new T.Vector3();
           head.copy(eye); head.x += -Math.sin(look.yaw) * 0.12; head.y += Math.max(0, -look.pitch) * -0.05 + Math.abs(Math.sin(look.yaw)) * 0.03; head.z += (1 - Math.cos(look.yaw)) * 0.1;
           cam.position.copy(head).applyMatrix4(P.model.matrixWorld);
+          PIT.uEye.value.copy(cam.position);
           const sh = Math.min(0.02, Math.abs((P.gLoad || 1) - 1) * 0.0015 + (P.buffet || 0) * 0.01 + (this.cloudShake || 0) * 0.02);
           if (sh > 0.0005) cam.position.addScaledVector(P.up, (Math.random() - 0.5) * sh).addScaledVector(P.right || P.up, (Math.random() - 0.5) * sh * 0.6);
           cam.quaternion.copy(P.quat).multiply(lq);

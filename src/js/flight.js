@@ -14,6 +14,12 @@
   W.clamp = clamp;
   W.speedOfSound = alt => 340.3 - 0.0041 * Math.min(Math.max(alt, 0), 11000);
 
+  // slope of the terrain in degrees over a wheelbase or so (25 m either side)
+  function terrainSlope(x, z) {
+    const h = W.terrainHeight, d = 25;
+    const gx = (h(x + d, z) - h(x - d, z)) / (2 * d), gz = (h(x, z + d) - h(x, z - d)) / (2 * d);
+    return Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI;
+  }
   class Plane {
     constructor(ac, model) {
       this.ac = ac; this.model = model;
@@ -309,7 +315,8 @@
       let a = this.thrustAccel(sigma, Vair) * Math.cos(pitch * D2R);
       if (ac.stovl && this.nozzle > 0) a *= Math.cos(this.nozzle * Math.PI / 2);
       a -= this.k0 * Vair * Vair * (1 + (this.gear ? 0.35 : 0) + 0.5 * this.flaps + 6.0 * this.speedBrake);
-      const roll = 0.02 * G + (this.brake ? 0.42 * G : 0);
+      const rough = s.type === 'terrain'; // grass and dirt drag at the wheels and brake less well
+      const roll = (rough ? 0.07 : 0.02) * G + (this.brake ? (rough ? 0.3 : 0.42) * G : 0);
       if (Math.abs(u) > 0.2) a -= Math.sign(u) * roll; else if (a < roll && a > -roll) { a = 0; u *= 0.9; }
       // catapult stroke
       if (this.cat) {
@@ -357,7 +364,12 @@
         return;
       }
       if (s2.type === 'water') { this.crash('Rolled into the water'); return; }
-      if (s2.type === 'terrain' && Math.abs(u) > 18) { this.crash('Ran off the runway'); return; }
+      if (s2.type === 'terrain') {
+        // rolling on open ground: steep ground or a fast run over it tears the gear off
+        const slope = terrainSlope(this.pos.x, this.pos.z);
+        if (slope > 16 && Math.abs(u) > 4) { this.crash('Ran onto a steep slope'); return; }
+        if (Math.abs(u) > (ac.vs || 60) * 1.9) { this.crash('Gear torn off on rough ground'); return; }
+      }
       this.pos.y = s2.h + this.gearH + (s2.ramp || 0);
       if (liftoff && !this.cat && !this.trap) {
         this.onGround = false; this.vel.y = Math.max(vy, 0.8); this.pos.y += 0.2; this.event('liftoff');
@@ -380,8 +392,17 @@
         return;
       }
       if (bottom <= base && this.gear) {
-        if (s.type === 'terrain' || s.type === 'water') {
-          if (bottom < base - 0.2 || this.V > 35) { this.crash(s.type === 'water' ? 'Ditched in the sea' : 'Landed off the runway'); return; }
+        if (s.type === 'water') {
+          if (bottom < base - 0.2 || this.V > 35) { this.crash('Ditched in the sea'); return; }
+        }
+        if (s.type === 'terrain') {
+          // open ground takes a gentle arrival: low sink, not much faster than the approach speed,
+          // and ground that is close to level
+          const slope = terrainSlope(this.pos.x, this.pos.z);
+          const sinkT = -this.vel.y, fast = (this.ac.vs || 60) * 1.75;
+          if (slope > 12) { this.crash('Touched down on a slope'); return; }
+          if (sinkT > 3.2 || this.V > fast) { this.crash(sinkT > 3.2 ? 'Gear collapsed on rough ground' : 'Landed too fast on rough ground'); return; }
+          this.event && this.event('offField');
         }
         const sv = s.vel ? s.vel.y : 0;
         const sink = -(this.vel.y - sv);
@@ -446,7 +467,7 @@
       this.abStage = (this.abStage || 0) + (ab - (this.abStage || 0)) * Math.min(1, (dt || 0.016) * (ab > (this.abStage || 0) ? 6 : 10));
       if (m.userData.flames) m.userData.flames.forEach(f => { f.visible = this.abStage > 0.02; if (W.setPlume) W.setPlume(f, this.abStage, this.mach, this.pos.y); });
       const run = this.engRun ? 1 : 0;
-      if (m.userData.props) m.userData.props.forEach(p => { p.rotation.z += dt * (8 + sp * 50) * (run || (this.propWind || 0)); });
+      if (m.userData.props) m.userData.props.forEach(p => { p.rotation.z += dt * Math.min(21, 8 + sp * 50) * (run || (this.propWind || 0)); }); // shown slower than real so the frame rate does not freeze or reverse it
       if (m.userData.propDisc) m.userData.propDisc.material.opacity = run ? 0.1 + sp * 0.22 : 0;
     }
   }
@@ -484,7 +505,7 @@
       this.model.position.copy(this.pos);
       if (this.attQ) this.model.quaternion.copy(this.attQ);
       else this.model.quaternion.setFromEuler(new T.Euler(this.pitch * D2R, -this.hdg * D2R, -this.bank * D2R, 'YXZ'));
-      if (this.model.userData.props) this.model.userData.props.forEach(p => { p.rotation.z += 0.8; });
+      if (this.model.userData.props) this.model.userData.props.forEach(p => { p.rotation.z += 0.34; });
     }
     remove(scene) { scene.remove(this.model); }
   }

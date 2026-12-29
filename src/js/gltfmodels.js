@@ -49,7 +49,7 @@
     C5: { nose: '-z', len: 75.31, ids: ['C5M'], pg: { nose: 0.13, main: 0.52, half: 3.0, cargo: 3, wr: 0.65, twinNose: 1, ground: -7.6, attachM: -6.1, attachN: -4.9 } },
     VOYAGER: { nose: '+z', len: 58.8, ids: ['VOYAGER'] },
     TU22M3: { nose: '+z', len: 42.46, ids: ['TU22M3'], noz: [[0.9, -1.6, 19.9, 0.7], [-0.9, -1.6, 19.9, 0.7]], pg: { nose: 0.14, main: 0.6, half: 3.3, wr: 0.55, twinNose: 1, ground: -4.9, attachM: -3.0, attachN: -3.1 } },
-    TU95: { nose: '+z', len: 46.2, ids: ['TU95', 'TU142', 'TU142RU'] },
+    TU95: { nose: '+z', len: 46.2, ids: ['TU95', 'TU142', 'TU142RU'], propCyl: [[5.8, -1.9, -10.8, -9.2, 2.6], [-5.8, -1.9, -10.8, -9.2, 2.6], [11.5, -1.6, -7.8, -6.2, 2.6], [-11.5, -1.6, -7.8, -6.2, 2.6]] },
     B2: { nose: '-z', len: 21.0, ids: ['B2'] },
     B1: { nose: '-z', len: 44.5, ids: ['B1B'], noz: [[2.9, -3.6, 11.0, 0.5], [4.1, -3.6, 11.0, 0.5], [-2.9, -3.6, 11.0, 0.5], [-4.1, -3.6, 11.0, 0.5]], pg: { nose: 0.13, main: 0.56, half: 2.2, wr: 0.55, twinNose: 1, ground: -5.0, attachM: -2.9, attachN: -2.3 } },
     B52: { nose: '-z', len: 48.5, ids: ['B52'], pg: { nose: 0.3, main: 0.62, half: 1.9, wr: 0.6, twinNose: 1, cargo: 1 } },
@@ -151,6 +151,90 @@
 
   // Propeller blades and spinner are usually merged into the airframe mesh: cut the triangles in front of the
   // cowling out into their own mesh so they can spin. The cut sits just behind the blade disc.
+  // Propellers of multi-engine aircraft: connected pieces that are thin along the flight axis and lie
+  // off the centre line are grouped by engine; a group about as tall as it is wide is a propeller
+  // (blades and spinner). Each one becomes its own mesh so it can turn about its own hub.
+  // Propellers given by hand as cylinders [x, y, z0, z1, r] (for models whose blades are welded to
+  // the nacelle): the triangles inside each become a mesh turning about the cylinder's axis
+  function cylProps(root, list) {
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3(), out = [];
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position && !(o.material && o.material.transparent)) meshes.push(o); });
+    list.forEach(([x, y, z0, z1, r]) => {
+      const hub = new T.Group(); hub.name = 'prop_hub'; hub.position.set(x, y, (z0 + z1) / 2); root.add(hub);
+      meshes.forEach(o => {
+        const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
+        const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), inn = new Uint8Array(P.count);
+        for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); inn[k] = v.z >= z0 && v.z <= z1 && Math.hypot(v.x - x, v.y - y) <= r ? 1 : 0; }
+        const keep = [], gi = [];
+        for (let t = 0; t < tri; t++) { const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2; (inn[a] && inn[b] && inn[c] ? gi : keep).push(a, b, c); }
+        if (!gi.length) return;
+        const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
+        const pm = new T.Mesh(compactGeometry(gm, gi), o.material); pm.name = 'prop_split'; pm.castShadow = true;
+        pm.applyMatrix4(M); pm.position.sub(hub.position); hub.add(pm);
+      });
+      if (hub.children.length) out.push(hub); else root.remove(hub);
+    });
+    return out;
+  }
+  function splitPropsMulti(root, bb) {
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3();
+    const span = bb.max.x - bb.min.x, L = bb.max.z - bb.min.z;
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position && !(o.material && o.material.transparent)) meshes.push(o); });
+    const comps = []; // { o, tris: [...], box }
+    meshes.forEach(o => {
+      const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
+      const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      const wp = new Float32Array(P.count * 3), key = new Array(P.count);
+      for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); wp[k * 3] = v.x; wp[k * 3 + 1] = v.y; wp[k * 3 + 2] = v.z; key[k] = Math.round(v.x * 500) + ',' + Math.round(v.y * 500) + ',' + Math.round(v.z * 500); }
+      const id = new Map(), par = [];
+      const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      const vn = new Int32Array(P.count); for (let k = 0; k < P.count; k++) { let n = id.get(key[k]); if (n === undefined) { n = par.length; par.push(n); id.set(key[k], n); } vn[k] = n; }
+      const tv = t => idx ? [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]] : [t * 3, t * 3 + 1, t * 3 + 2];
+      for (let t = 0; t < tri; t++) { const [a, b, c] = tv(t); const r = find(vn[a]); par[find(vn[b])] = r; par[find(vn[c])] = r; }
+      const byR = new Map();
+      for (let t = 0; t < tri; t++) { const vs = tv(t), r = find(vn[vs[0]]); let c = byR.get(r); if (!c) { c = { o, tris: [], box: new T.Box3() }; byR.set(r, c); } c.tris.push(...vs); vs.forEach(k => c.box.expandByPoint(v.set(wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2]))); }
+      byR.forEach(c => comps.push(c));
+    });
+    // blade, hub and spinner candidates
+    if (W._propDbg) W._propDbg.push('comps ' + comps.length + ' ' + comps.slice().sort((p, q) => q.tris.length - p.tris.length).slice(0, 12).map(c => { const z = c.box.getSize(new T.Vector3()), q = c.box.getCenter(new T.Vector3()); return c.tris.length / 3 + ':' + [q.x, q.y, q.z, z.x, z.y, z.z].map(u => u.toFixed(1)).join(','); }).join(' '));
+    const sz = new T.Vector3(), ce = new T.Vector3();
+    const cand = comps.filter(c => { c.box.getSize(sz); c.box.getCenter(ce); return sz.z < Math.max(0.5, L * 0.03) && Math.max(sz.x, sz.y) > 0.15 && Math.max(sz.x, sz.y) < span * 0.18 && Math.abs(ce.x) > span * 0.06; });
+    // group by engine: centres close in x and z
+    const groups = [];
+    cand.forEach(c => groups.push({ list: [c], box: c.box.clone() }));
+    // merge pieces whose boxes touch (blades meet at the spinner) until nothing changes
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = 0; i < groups.length && !changed; i++) for (let j = i + 1; j < groups.length; j++) {
+        if (groups[i].box.clone().expandByScalar(0.35).intersectsBox(groups[j].box)) { groups[i].list.push(...groups[j].list); groups[i].box.union(groups[j].box); groups.splice(j, 1); changed = true; break; }
+      }
+    }
+    const out = [];
+    groups.forEach(g => {
+      g.box.getSize(sz); g.box.getCenter(ce);
+      const d = Math.max(sz.x, sz.y), ratio = sz.x / Math.max(0.01, sz.y);
+      if (W._propDbg) W._propDbg.push([ce.x, ce.y, ce.z, sz.x, sz.y, sz.z, g.list.length].map(q => +(+q).toFixed(2)).join(','));
+      if (d < 1.2 || ratio < 0.55 || ratio > 1.8 || sz.z > Math.max(0.6, d * 0.45) || g.list.length < 2 && sz.z > 0.25) return;
+      // one mesh per source mesh in the group, all turning about the group's hub
+      const bySrc = new Map(); g.list.forEach(c => { if (!bySrc.has(c.o)) bySrc.set(c.o, []); bySrc.get(c.o).push(...c.tris); });
+      const hub = new T.Group(); hub.name = 'prop_hub'; hub.position.copy(ce); root.add(hub);
+      bySrc.forEach((tris, o) => {
+        const gm = o.geometry, idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : gm.attributes.position.count / 3;
+        const ts = new Set(); for (let i = 0; i < tris.length; i += 3) ts.add(tris[i] + ',' + tris[i + 1] + ',' + tris[i + 2]);
+        const keep = [];
+        for (let t = 0; t < tri; t++) { const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2; if (!ts.has(a + ',' + b + ',' + c)) keep.push(a, b, c); }
+        const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
+        const pm = new T.Mesh(compactGeometry(gm, tris), o.material); pm.name = 'prop_split'; pm.castShadow = true;
+        // into the hub's frame
+        const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld); pm.applyMatrix4(M); pm.position.sub(ce);
+        hub.add(pm);
+      });
+      out.push(hub);
+    });
+    return out;
+  }
   function splitProp(root, bb) {
     root.updateMatrixWorld(true);
     const inv = new T.Matrix4(), v = new T.Vector3(), bins = new Float32Array(40), z0 = bb.min.z, BIN = 0.04;
@@ -604,8 +688,10 @@
         // a folded part (a tanker's boom raised to its stowed place) may have set the lowest point
         if (cfg.fold && cfg.refit) { root.updateMatrixWorld(true); bb = new T.Box3().setFromObject(root, true); }
         const pr = cfg.prop ? splitProp(root, bb) : null;
+        const multi = !cfg.prop && CFG[k].ids.some(id => W.AC[id] && W.AC[id].prop && (W.AC[id].engines || 1) > 1) ? (cfg.propCyl ? cylProps(root, cfg.propCyl) : splitPropsMulti(root, bb)) : null;
         const meta = analyse(root, bb, cfg, k);
         if (pr) { meta.props = [pr.mesh]; meta.disc = pr.disc; }
+        if (multi && multi.length) { meta.props = multi; meta.hubs = true; }
         {
           // anti-collision beacon on the top skin of the spine, behind the cockpit
           root.updateMatrixWorld(true);
@@ -689,7 +775,8 @@
     // propellers spin about the nose axis
     const props = [];
     grp.updateMatrixWorld(true);
-    meta.props.map(map).filter(Boolean).forEach(o => {
+    if (meta.hubs) meta.props.map(map).filter(Boolean).forEach(h => props.push(h));
+    else meta.props.map(map).filter(Boolean).forEach(o => {
       const b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
       const piv = new T.Group(); piv.position.set(0, c.y, c.z); grp.add(piv); piv.updateMatrixWorld(true);
       piv.attach(o); props.push(piv);

@@ -50,6 +50,7 @@
     W.CARRIER_POS = hdr.carrier || { x: 32000, z: 4000 };
     W.REAL_TERRAIN = !!(hdr.flats && hdr.sea === -1);
     TD.ready = true;
+    planSites();
   };
 
   // ---------------- CPU sampling (mirrors the vertex shader exactly) ----------------
@@ -62,9 +63,65 @@
   W.COAST_X = 16500;
   let FLATS = [{ x: 300, z: 0, hx: 1600, hz: 2800, blend: 2500 }, { x: -7000, z: -11000, hx: 1200, hz: 1200, blend: 1500 }];
   W.AIRFIELDS = [];
+  // Pads: ground levelled for the added airfields and cities, blended into the hills around them
+  let PADS = [];
+  W.PADS = PADS; W.CITY_SITES = [];
+  const padW = (F, x, z) => { const dx = Math.max(0, Math.abs(x - F.x) - F.hx), dz = Math.max(0, Math.abs(z - F.z) - F.hz); return 1 - smooth(0, F.blend, Math.hypot(dx, dz)); };
+  function padMix(x, z, h) { for (let i = 0; i < PADS.length; i++) { const w = padW(PADS[i], x, z); if (w > 0) h += (PADS[i].elev - h) * w; } return h; }
+  W.padWeight = (x, z) => { let m = 0; for (let i = 0; i < PADS.length; i++) m = Math.max(m, padW(PADS[i], x, z)); return m; };
+  // fixed pseudo-random numbers, so every run of the game lays out the same map
+  const rnd = (i, k) => { let h = Math.imul(i * 374761393 + k * 668265263, 0x27d4eb2d) >>> 0; h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+  // Ten more airfields and thirty cities on the flattest open land, kept apart from each other and
+  // from the airfields baked into the terrain
+  function planSites() {
+    const before = PADS.length; if (W._sitesPlanned) return; W._sitesPlanned = true;
+    const fields = [{ x: W.RUNWAY.x, z: W.RUNWAY.z }].concat(W.AIRFIELDS.map(a => ({ x: a.x, z: a.z })));
+    // roughness of a rectangle: spread of heights over a grid of samples
+    const rough = (cx, cz, hx, hz, n) => { let lo = 1e9, hi = -1e9, sum = 0, k = 0; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const h = W.terrainHeight(cx - hx + 2 * hx * i / n, cz - hz + 2 * hz * j / n); if (h < 4) return null; lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; k++; } return { spread: hi - lo, mean: sum / k }; };
+    const X0 = -30000, X1 = 230000, Z0 = -210000, Z1 = 210000;
+    const pick = (count, hx, hz, minFar, step, maxSpread, taken, tag) => {
+      const cands = [];
+      for (let x = X0; x <= X1; x += step) for (let z = Z0; z <= Z1; z += step) {
+        const jx = x + (rnd(x, z) - 0.5) * step * 0.6, jz = z + (rnd(z, x) - 0.5) * step * 0.6;
+        const r = rough(jx, jz, hx, hz, 4); if (!r || r.spread > maxSpread || r.mean > 900) continue;
+        cands.push({ x: jx, z: jz, spread: r.spread, elev: r.mean });
+      }
+      cands.sort((a, b) => a.spread - b.spread);
+      const out = [];
+      for (const c of cands) {
+        if (out.length >= count) break;
+        if (taken.some(t => Math.hypot(t.x - c.x, t.z - c.z) < (t.far || minFar))) continue;
+        out.push(c); taken.push({ x: c.x, z: c.z, far: minFar });
+      }
+      return out;
+    };
+    const taken = fields.map(f => ({ x: f.x, z: f.z, far: 30000 }));
+    taken.push({ x: W.RANGE.x, z: W.RANGE.z, far: 6000 }, { x: W.CARRIER_POS ? W.CARRIER_POS.x : 0, z: W.CARRIER_POS ? W.CARRIER_POS.z : 0, far: 8000 });
+    const names = ['Ashford Field', 'Kestrel Ridge', 'Marrow Downs', 'Saltmere Field', 'Harrowgate', 'Vale Cross', 'Ironbridge Field', 'Larkspur', 'Thornbury Field', 'Eastwatch'];
+    pick(10, 420, 1900, 30000, 6000, 120, taken, 'af').forEach((c, i) => {
+      // the runway runs north-south along x = c.x; the apron and hangars are on its east side
+      const A = { name: names[i], x: c.x, z: c.z, elev: Math.round(c.elev * 10) / 10, len: 3000, width: 45, south: c.z + 1500, north: c.z - 1500, added: true };
+      W.AIRFIELDS.push(A);
+      PADS.push({ x: c.x + 180, z: c.z + 150, hx: 480, hz: 2150, blend: 1600, elev: A.elev });
+    });
+    // cities: four layouts, scaled to a few hundred metres to a couple of kilometres across
+    const kinds = 4;
+    const sites = pick(30, 900, 900, 11000, 7000, 160, taken, 'city');
+    sites.forEach((c, i) => {
+      const kind = Math.floor(rnd(i, 77) * kinds), size = [1250, 950, 1800, 760][kind] * (0.85 + rnd(i, 78) * 0.3);
+      const half = size * 0.62;
+      W.CITY_SITES.push({ x: c.x, z: c.z, elev: Math.round(c.elev), kind, size, rot: Math.floor(rnd(i, 79) * 4) * Math.PI / 2 + (rnd(i, 80) - 0.5) * 0.4, half });
+      PADS.push({ x: c.x, z: c.z, hx: half, hz: half, blend: 1400, elev: Math.round(c.elev) });
+    });
+    // levelled ground also keeps the 2 m detail noise and the trees off it
+    PADS.slice(before).forEach(P => FLATS.push({ x: P.x, z: P.z, hx: P.hx, hz: P.hz, blend: Math.min(P.blend, 900), elev: P.elev }));
+  }
   // GLSL version of flatMask() for the flats in the loaded data
   function flatGLSL() {
-    return 'float flatMask(vec2 p) {\n  float m = 1.0;\n' + FLATS.map(F => '  m *= smoothT(0.0, ' + F.blend.toFixed(1) + ', length(max(abs(p - vec2(' + F.x.toFixed(1) + ', ' + F.z.toFixed(1) + ')) - vec2(' + F.hx.toFixed(1) + ', ' + F.hz.toFixed(1) + '), 0.0)));\n').join('') + '  return m;\n}';
+    const pd = F => 'length(max(abs(p - vec2(' + F.x.toFixed(1) + ', ' + F.z.toFixed(1) + ')) - vec2(' + F.hx.toFixed(1) + ', ' + F.hz.toFixed(1) + '), 0.0))';
+    return 'float flatMask(vec2 p) {\n  float m = 1.0;\n' + FLATS.map(F => '  m *= smoothT(0.0, ' + F.blend.toFixed(1) + ', ' + pd(F) + ');\n').join('') + '  return m;\n}\n' +
+      'float padMix(vec2 p, float h) {\n  float w;\n' + PADS.map(F => '  w = 1.0 - smoothT(0.0, ' + F.blend.toFixed(1) + ', ' + pd(F) + '); h = mix(h, ' + F.elev.toFixed(2) + ', w);\n').join('') + '  return h;\n}\n' +
+      'float padW(vec2 p) {\n  float m = 0.0;\n' + PADS.map(F => '  m = max(m, 1.0 - smoothT(0.0, ' + F.blend.toFixed(1) + ', ' + pd(F) + '));\n').join('') + '  return m;\n}';
   }
   function bil(h, n, fx, fz) {
     fx = Math.min(Math.max(fx, 0), n - 1.001); fz = Math.min(Math.max(fz, 0), n - 1.001);
@@ -111,7 +168,7 @@
     const a2 = 60 * (1 - tmpO.w) * smooth(0, 300, hb);
     let h = hb + a1 * detailR(x * 0.5, z * 0.5);
     if (a2 > 0) h += a2 * detailR((0.8 * x + 0.6 * z) / 23, (-0.6 * x + 0.8 * z) / 23);
-    return h;
+    return PADS.length ? padMix(x, z, h) : h;
   };
   W.forestAt = (x, z) => TD.ready ? detailA(x / 9, z / 9) + (detailA((0.8 * x + 0.6 * z) / 111, (-0.6 * x + 0.8 * z) / 111) - 0.5) * 0.5 : 0;
   W.terrainSlope = function (x, z) { const e = 6, h = W.terrainHeight(x, z); return (Math.abs(W.terrainHeight(x + e, z) - h) + Math.abs(W.terrainHeight(x, z + e) - h)) / e; };
@@ -174,7 +231,7 @@ float terrainH(vec2 p, float dw) {
   float h = hb;
   if (a1 > 0.0) h += a1 * detFetch(p * 0.5);
   if (a2 > 0.0) h += a2 * detFetch(vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / 23.0);
-  return h;
+  return padMix(p, h);
 }
 `;
   const VERT = `
@@ -245,6 +302,7 @@ void main() {
   vec4 info = ic; float ao = texture2D(tContA, cuv).r, shd = texture2D(tContS, cuv).r;
   if (w > 0.0) { info = mix(ic, texture2D(tRegI, ruv), w); ao = mix(ao, texture2D(tRegA, ruv).r, w); shd = mix(shd, texture2D(tRegS, ruv).r, w); }
   vec3 nb = decN(info);
+  { float pw = padW(p); nb = normalize(mix(nb, vec3(0.0, 1.0, 0.0), pw)); ao = mix(ao, 1.0, pw); shd = mix(shd, 1.0, pw); }
   vec2 g = -nb.xz / max(nb.y, 0.05);
   // detail slopes (same amplitudes as the height function)
   float hb = vH;
