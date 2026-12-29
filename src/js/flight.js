@@ -161,7 +161,14 @@
       const fwd = this.fwd, up = this.up, right = this.right;
       const sim = this.fm === 'sim';
       const SF = this._sf = W.sysFactors ? W.sysFactors(this) : { elev: 1, ail: 1, rud: 1, thrust: 1, bias: 0 };
-      const vsEff = ac.vs * (1 - 0.22 * this.flaps) * Math.sqrt(this.mK) * (1 + 0.12 * (this.ice || 0));
+      // swing wings: sw is 0 spread .. 1 fully back. Spread: the most lift and a long, efficient span
+      // (low stall speed, little induced drag, tight slow turns) but the drag climbs steeply near
+      // Mach 1. Swept: the wing loses lift (higher stall speed, earlier stall) and turns worse, but
+      // its drag rise comes late, so it is the shape for going fast.
+      const sw = this.swF === undefined || this.swF === null ? null : this.swF;
+      const swLift = sw === null ? 1 : 1 - 0.3 * sw;
+      const vsEff = ac.vs * (1 - 0.22 * this.flaps) * Math.sqrt(this.mK) * (1 + 0.12 * (this.ice || 0)) / Math.sqrt(swLift);
+      this.vsEff = vsEff;
       // fuel burn
       const sp = this.spool === undefined ? this.throttle : this.spool;
       const burn = this.engRun ? this.fuelBurn * (0.25 + sp * 0.9 + (ac.ab && sp > 0.85 ? 2.5 : 0)) : 0;
@@ -171,7 +178,7 @@
       if (ac.stovl && this.nozzle > 0.9) { this.hoverStep(dt, inp, env); return; }
 
       // lift coefficient (normalised)
-      const as = this.alphaStall * (1 + 0.1 * this.flaps);
+      const as = this.alphaStall * (1 + 0.1 * this.flaps) * (sw === null ? 1 : 1 - 0.15 * sw);
       let clN, aA = Math.abs(alpha);
       if (aA <= as) clN = alpha / as;
       else clN = Math.sign(alpha) * Math.max(0.3, 1 - (aA - as) / (as * 1.2));
@@ -199,7 +206,14 @@
       // (this is what bleeds the speed in a cobra)
       { const sa = Math.sin(Math.min(aA, Math.PI / 2)), s0 = Math.sin(as); if (sa > s0) extra += 150 * (sa * sa - s0 * s0); }
       extra += 0.35 * (this.ice || 0); // rough ice on the leading edges
-      const aD = this.k0 * sigma * V * V * this.wave(this.mach) * (1 + extra) + ge * this.Ki * aLift * aLift / (sigma * V * V + 1);
+      let waveK = this.wave(this.mach), kiK = 1;
+      if (sw !== null) {
+        // a spread wing meets the transonic drag rise early and hard; a long span halves induced drag
+        waveK *= 1 + (1 - sw) * (0.08 + 2.2 * W.smooth(0.7, 1.0, this.mach));
+        kiK = 0.65 + 0.7 * sw;
+      }
+      this.swDrag = waveK; // for the HUD / tests
+      const aD = this.k0 * sigma * V * V * waveK * (1 + extra) + ge * this.Ki * kiK * aLift * aLift / (sigma * V * V + 1);
       acc.addScaledVector(vdir, -aD);
       // thrust (vectored for STOVL)
       let thr = this.thrustAccel(sigma, V);
@@ -480,6 +494,7 @@
         if (this.sweep === undefined) this.sweep = want;
         this.sweep += Math.max(-7 * (dt || 0.016), Math.min(7 * (dt || 0.016), want - this.sweep));
         W.applySweep(m, this.sweep);
+        this.swF = (this.sweep - c.min) / Math.max(1, c.max - c.min);
       }
       if (m.userData.hook) m.userData.hook.visible = this.hook;
       // afterburner plume: stage 0..1 above 85% throttle, only on aircraft that have reheat

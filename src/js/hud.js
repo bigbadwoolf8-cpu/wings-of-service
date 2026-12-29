@@ -145,6 +145,7 @@
       flag(P.onGround && P.brake, 'BRAKE');
       flag(P.speedBrake > 0.05, P.speedBrake > 0.95 || P.speedBrake <= 0.05 ? 'SPD BRK' : 'SPD BRK ' + Math.round(P.speedBrake * 100) + '%', '#ffb020');
       if (P.tvc) flag(P.psm, 'PSM · TVC', '#3fd7ff');
+      if (P.sweep !== undefined && P.model && P.model.userData.wings) flag(true, 'WING ' + Math.round(P.sweep) + '° ' + (P.sweepMode === 'fwd' ? 'FWD' : P.sweepMode === 'aft' ? 'AFT' : 'AUTO'), P.sweepMode && P.sweepMode !== 'auto' ? '#3fd7ff' : null);
       if (P.ac.hook) flag(P.hook, 'HOOK');
       if (P.ac.stovl) flag(P.nozzle > 0.05, 'NOZZLE ' + Math.round(P.nozzle * 90) + '°');
       x.fillStyle = P.health < 50 ? RED : col; x.fillText('DMG ' + Math.round(100 - P.health) + '%', lx + 30, ly);

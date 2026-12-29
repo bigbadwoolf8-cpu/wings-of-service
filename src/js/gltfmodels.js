@@ -36,7 +36,7 @@
     TU160: { sweep: { pivot: [9.8, -2.3, 2.5], box: [10.0, 29.5, -3.3, -1.1, -2.2, 11.2], at: 22, min: 20, max: 65 },  nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
     C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } , surf: ['stab', 'rud'] },
     C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } , surf: ['stab'] },
-    F14: { sweep: { pivot: [2.7, 0.25, 1.0], box: [2.72, 6.4, 0.06, 0.9, -1.2, 9.9], at: 68, min: 20, max: 68 },  nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
+    F14: { sweep: { pivot: [2.7, 0.4, 1.7], mesh: [/^kr_r/, /^kr_l/], gloveStores: true, box: [0, 0, 0, 0, 0, 0], at: 68, min: 20, max: 68 },  nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
     TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] , surf: ['rud'] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
     KC135: { nose: '+z', len: 41.53, ids: ['KC135'] },
@@ -170,6 +170,14 @@
         // from the glove to the tip, so all three corners rarely are)
         const wp = new Float32Array(P.count * 3);
         for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); wp[k * 3] = v.x; wp[k * 3 + 1] = v.y; wp[k * 3 + 2] = v.z; }
+        // named wing meshes (the model's own panels) go whole; otherwise triangles are chosen by the box
+        if (sw.mesh) {
+          if (!(side > 0 ? sw.mesh[0] : sw.mesh[1]).test(o.name || '')) return;
+          const pm = new T.Mesh(gm, o.material); pm.name = 'wing_split'; pm.castShadow = true; pm.receiveShadow = true;
+          o.visible = false; o.geometry = new T.BufferGeometry(); o.geometry.setAttribute('position', new T.Float32BufferAttribute([], 3));
+          pm.applyMatrix4(M); pm.position.sub(hub.position); hub.add(pm);
+          return;
+        }
         const keep = [], gi = [];
         for (let t = 0; t < tri; t++) {
           const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
@@ -839,11 +847,18 @@
     grp.userData.vapor = { z: tz - meta.length * 0.12, y: 0, r: Math.max(meta.span * 0.36, 1.5) };
     grp.userData.length = meta.length; grp.userData.span = meta.span; grp.userData.gearH = meta.gearH;
     const nKids = grp.children.length;
-    grp.userData.stores = (meta.slots && (ac.aam || ac.bombs) && W.hangStores) ? W.hangStores(grp, ac, meta.slots) : { aam: [], bomb: [] };
+    // the Tomcat carries its weapons under the fixed glove and the fuselage, never on the moving panels
+    let slots = meta.slots;
+    if (slots && t.cfg.sweep && t.cfg.sweep.gloveStores) { const px = t.cfg.sweep.pivot[0]; const inb = slots.filter(q => q.x < px * 0.95); slots = inb.length ? inb : slots.map(q => Object.assign({}, q, { x: Math.min(q.x, px * 0.85) })); }
+    grp.userData.stores = (slots && (ac.aam || ac.bombs) && W.hangStores) ? W.hangStores(grp, ac, slots) : { aam: [], bomb: [] };
     // stores and pylons out on swing wings travel with the panel and swivel to stay pointing ahead
     if (grp.userData.wings) {
       const px = t.cfg.sweep.pivot[0]; grp.updateMatrixWorld(true);
-      grp.children.slice(nKids).concat(grp.children.filter(o => o.userData.decal)).forEach(o => { if (Math.abs(o.position.x) <= px) return; const w = grp.userData.wings.find(h => Math.sign(o.position.x) === h.userData.side); if (!w) return; w.attach(o); if (!o.userData.decal) o.userData.swivel = o.rotation.y; });
+      const wb = grp.userData.wings.map(h => new T.Box3().setFromObject(h));
+      grp.children.slice(nKids).concat(grp.children.filter(o => o.userData.decal)).forEach(o => { if (Math.abs(o.position.x) <= px) return; const wi = grp.userData.wings.findIndex(h => Math.sign(o.position.x) === h.userData.side); if (wi < 0) return; const w = grp.userData.wings[wi], b = wb[wi];
+        // only what really sits on the panel: inside its outline, and for markings on its upper skin
+        const p = o.position; if (p.x < b.min.x - 0.3 || p.x > b.max.x + 0.3 || p.z < b.min.z - 0.3 || p.z > b.max.z + 0.3) return;
+        if (o.userData.decal && p.y < b.min.y + (b.max.y - b.min.y) * 0.3) return; w.attach(o); if (!o.userData.decal) o.userData.swivel = o.rotation.y; });
     }
     if (meta.eye) grp.userData.eye = meta.eye.clone();
     grp.userData.cockpit = !!(CFG[BY_ID[ac.id]].pit && meta.eye);
