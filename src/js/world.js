@@ -86,7 +86,7 @@
 
   // ---------- Trees near the camera (instanced, chunked) ----------
   class Decor {
-    constructor(scene, quality) {
+    constructor(scene, quality, renderer) {
       this.scene = scene; this.quality = quality; this.size = 1500;
       this.radius = quality === 'low' ? 1 : quality === 'high' ? 3 : 2;
       this.chunks = new Map();
@@ -95,6 +95,9 @@
       // lumpy canopy
       const p = this.geo.leaf.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.85 + 0.3 * hash(i * 7, 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * (0.9 + 0.2 * hash(i, 9)), p.getZ(i) * k); } this.geo.leaf.computeVertexNormals();
       this.treeMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+      // modelled trees: bake the far-card pictures once, then manage the near meshes
+      this.near = null;
+      if (renderer && W.TreeLib && W.TreeLib.ready) { W.TreeLib.bake(renderer); this.near = new W.Trees.Near(scene, quality); W._treeNear = this.near; }
       this.trunkMat = new T.MeshStandardMaterial({ color: 0x4a3522, roughness: 1, metalness: 0 });
     }
     build(cx, cz) {
@@ -113,6 +116,21 @@
         if (W.terrainSlope(x, z) > 0.75) continue;
         (h > 700 || rng(k + 3) < 0.3 ? con : leaf).push([x, h, z, 8 + rng(k + 7) * 14, rng(k + 2)]);
       }
+      if (this.near && W.Trees.ready()) {
+        // species by place: conifers on high ground and in a share of every forest, bushes along the
+        // forest edges, broadleaf trees elsewhere
+        const L = W.TreeLib, list = [];
+        con.forEach(t => { const p = L.pick('con', hash(t[0] * 0.13, t[2] * 0.17)); list.push([t[0], t[1], t[2], p.h0 + t[4] * (p.h1 - p.h0), t[4], p.cell]); });
+        leaf.forEach(t => {
+          const edge = W.forestAt(t[0], t[2]) < 0.62 && hash(t[0] * 0.7, t[2] * 0.3) < 0.35;
+          const p = L.pick(edge ? 'bush' : 'leaf', hash(t[0] * 0.21, t[2] * 0.19));
+          list.push([t[0], t[1], t[2], p.h0 + t[4] * (p.h1 - p.h0), t[4], p.cell]);
+        });
+        if (list.length) grp.add(W.Trees.plant(list, this.near));
+        grp.children.forEach(m => { m.frustumCulled = false; m.receiveShadow = true; });
+        this.scene.add(grp);
+        return grp;
+      }
       const TA = W.treeAssets();
       const mk = (list, geo) => {
         if (!list.length) return;
@@ -130,16 +148,23 @@
       this.scene.add(grp);
       return grp;
     }
-    update(px, pz, force) {
+    update(px, pz, force, py, dt) {
+      if (this.near) {
+        // near meshes only matter close to the ground
+        const agl = py === undefined ? 0 : py - Math.max(0, W.terrainHeight(px, pz));
+        if (agl < this.near.rMax * 1.5) this.near.update(new T.Vector3(px, 0, pz), dt || 0.016);
+        else if (!this._nearOff) { this.near.meshes.forEach(ms => ms.forEach(im => { im.count = 0; })); this.near.last.set(1e9, 0, 0); }
+        this._nearOff = agl >= this.near.rMax * 1.5;
+      }
       const S = this.size, ccx = Math.round(px / S), ccz = Math.round(pz / S), want = new Set();
       let built = 0;
       for (let dz = -this.radius; dz <= this.radius; dz++) for (let dx = -this.radius; dx <= this.radius; dx++) {
         const k = (ccx + dx) + ',' + (ccz + dz); want.add(k);
         if (!this.chunks.has(k) && (force || built < 1)) { this.chunks.set(k, this.build(ccx + dx, ccz + dz)); built++; }
       }
-      for (const [k, g] of this.chunks) if (!want.has(k)) { this.scene.remove(g); g.children.forEach(m => m.dispose && m.dispose()); this.chunks.delete(k); }
+      for (const [k, g] of this.chunks) if (!want.has(k)) { this.scene.remove(g); g.children.forEach(m => { if (m.userData.treeList && this.near) this.near.remove(m.userData.treeList); m.dispose && m.dispose(); }); this.chunks.delete(k); }
     }
-    dispose() { for (const [, g] of this.chunks) { this.scene.remove(g); g.children.forEach(m => m.dispose && m.dispose()); } this.chunks.clear(); }
+    dispose() { for (const [, g] of this.chunks) { this.scene.remove(g); g.children.forEach(m => m.dispose && m.dispose()); } this.chunks.clear(); if (this.near) { this.near.dispose(); if (W._treeNear === this.near) W._treeNear = null; this.near = null; } }
   }
 
   // ---------- Clouds: lit, camera-facing puffs grouped into cumulus ----------
@@ -303,7 +328,7 @@ void main() {
       this.sky = new T.Mesh(new T.SphereGeometry(100000, 48, 24), W.ATM.skyMaterial());
       this.sky.renderOrder = -100; this.sky.frustumCulled = false; s.add(this.sky);
       this.terrain = new W.TerrainClipmap(s, o.quality);
-      this.decor = new Decor(s, o.quality);
+      this.decor = new Decor(s, o.quality, renderer);
       this.buildAirfield();
       this.buildOutlying();
       this.buildBaseDetail();
@@ -495,10 +520,10 @@ void main() {
     }
     groundHeight(x, z) { return Math.max(0, W.terrainHeight(x, z)); }
     // prepare: once at start, builds everything near the start point and the first environment map
-    prepare(camPos) { this.terrain.update(camPos); this.terrain.updateShadows(this.renderer, true); this.decor.update(camPos.x, camPos.z, true); if (this.towns) this.towns.update(camPos, true); this.atm.update(0, camPos, this.scene, true); }
+    prepare(camPos) { this.terrain.update(camPos); this.terrain.updateShadows(this.renderer, true); this.decor.update(camPos.x, camPos.z, true, camPos.y, 0.5); if (this.towns) this.towns.update(camPos, true); this.atm.update(0, camPos, this.scene, true); }
     update(dt, camPos, plane) {
       this.terrain.update(camPos); this.terrain.updateShadows(this.renderer);
-      this.decor.update(camPos.x, camPos.z);
+      this.decor.update(camPos.x, camPos.z, false, camPos.y, dt);
       if (this.towns) this.towns.update(camPos);
       this.sky.position.copy(camPos);
       this.atm.update(dt, camPos, this.scene);

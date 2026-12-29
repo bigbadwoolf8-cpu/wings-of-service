@@ -350,7 +350,11 @@ void main() {
       aprons.forEach((a, k) => { dummy.position.set(a.x, a.y + 0.05, a.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); });
       im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
     }
-    if (trees.length) {
+    if (trees.length && W.Trees && W.Trees.ready()) {
+      // modelled trees (broadleaf species in town gardens and streets)
+      const list = trees.map(t => { const s = R(), p = W.TreeLib.pick('leaf', R()); return [t[0], H(t[0], t[1]), t[1], p.h0 * 0.7 + s * (p.h1 - p.h0) * 0.6, s, p.cell]; });
+      grp.add(W.Trees.plant(list, W._treeNear));
+    } else if (trees.length) {
       const TA = W.treeAssets();
       const im = new T.InstancedMesh(TA.leaf, TA.mat, trees.length);
       trees.forEach((t, k) => { const h = 7 + R() * 7; dummy.position.set(t[0], H(t[0], t[1]) - 0.3, t[1]); dummy.rotation.set(0, R() * 6, 0); dummy.scale.set(h * 0.75, h, h * 0.75); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); const v = 0.85 + R() * 0.3; col.setRGB(v, v, v * 0.9); im.setColorAt(k, col); });
@@ -405,7 +409,7 @@ void main() {
           this.scene.add(g); this.built.set(k, g); n++;
         }
       });
-      for (const [k, g] of this.built) if (!want.has(k) && !W.townsNear(cam.x, cam.z, this.radius + 3000).some(t => t.i + ',' + t.j === k)) { this.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.built.delete(k); }
+      for (const [k, g] of this.built) if (!want.has(k) && !W.townsNear(cam.x, cam.z, this.radius + 3000).some(t => t.i + ',' + t.j === k)) { this.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData && o.userData.treeList && W._treeNear) W._treeNear.remove(o.userData.treeList); }); this.built.delete(k); }
       // street lights only at night
       const night = W.ATM.U.uNight.value > 0.5;
       if (this.nightState !== night) { this.nightState = night; }
@@ -414,7 +418,7 @@ void main() {
       for (const [, g] of this.built) g.traverse(vis);
     }
     dispose() {
-      const rm = g => { this.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); };
+      const rm = g => { this.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData && o.userData.treeList && W._treeNear) W._treeNear.remove(o.userData.treeList); }); };
       if (this.base) rm(this.base); for (const [, g] of this.built) rm(g); this.built.clear();
     }
   }

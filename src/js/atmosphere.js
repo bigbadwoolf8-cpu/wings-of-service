@@ -28,7 +28,7 @@
     uTransLUT: { value: null }, uSunDir: { value: new T.Vector3(0, 1, 0) }, uSunE: { value: new T.Vector3(1, 1, 1) },
     uMie: { value: 1 }, uHM: { value: 1200 }, uCurv: { value: 1 / (2 * 6371e3) }, uAmbScat: { value: new T.Vector3(0.02, 0.03, 0.05) },
     uSkyIrr: { value: new T.Vector3(1, 1, 1) }, uGroundIrr: { value: new T.Vector3(0.3, 0.3, 0.3) }, uHorizon: { value: new T.Vector3(1, 1, 1) }, uZenith: { value: new T.Vector3(0.3, 0.5, 1) },
-    uTime: { value: 0 }, uNight: { value: 0 }, uMoonDir: { value: new T.Vector3(0, 1, 0) }, uRealSunDir: { value: new T.Vector3(0, 1, 0) }, uHumidity: { value: 0.5 },
+    uTime: { value: 0 }, uNight: { value: 0 }, uInvExp: { value: 1 }, uMoonDir: { value: new T.Vector3(0, 1, 0) }, uRealSunDir: { value: new T.Vector3(0, 1, 0) }, uHumidity: { value: 0.5 },
   };
 
   // ---------------- transmittance LUT (optical depth toward a light) ----------------
@@ -280,6 +280,7 @@ vec3 skyRadiance(vec3 camPos, vec3 dir, float disks) {
         this.sunLight.color.setRGB(c.x / m, c.y / m, c.z / m); this.sunLight.intensity = m;
       }
       this.exposure += (this.exposureTarget - this.exposure) * Math.min(1, dt * 1.5);
+      U.uInvExp.value = 1 / Math.max(this.exposure, 0.05); // emissive effects are authored in display units
     }
     renderEnv(camPos, scene) {
       const r = this.r, prevRT = r.getRenderTarget();

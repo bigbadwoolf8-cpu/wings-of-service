@@ -30,25 +30,33 @@ void main() {
 #include <common>
 #include <logdepthbuf_pars_fragment>
 uniform float uAB; uniform float uLen; uniform float uR; uniform float uTime; uniform float uSpacing; uniform float uGlow;
+uniform float uInvExp; uniform float uNight;
 varying float vT; varying float vRim; varying float vAng;
 void main() {
   #include <logdepthbuf_fragment>
   float x = vT * uLen;
-  // looking through the centre of the plume = more glowing gas along the line of sight
-  float core = pow(vRim, 1.6);
-  float body = exp(-vT * 3.2) * core;
-  vec3 col = mix(vec3(0.3, 0.45, 1.0), vec3(1.0, 0.45, 0.12), smoothstep(0.03, 0.35, vT)) * body * 0.35;
-  // shock diamonds: lens-shaped bright cells at regular spacing, weaker downstream
+  // brightness is authored for the screen (divided by the camera exposure below), so a lit burner
+  // reads as a flame in daylight instead of a white blob; both faces of the tube add up
+  float face = gl_FrontFacing ? 1.0 : 0.6;
+  float core = 0.25 + 0.75 * pow(vRim, 1.3);
+  // flame body: yellow-white at the nozzle, orange, then a fading red-violet tail
+  vec3 c0 = vec3(1.0, 0.66, 0.32), c1 = vec3(1.0, 0.38, 0.1), c2 = vec3(0.6, 0.15, 0.25);
+  vec3 hue = mix(c0, c1, smoothstep(0.0, 0.3, vT)); hue = mix(hue, c2, smoothstep(0.35, 0.85, vT));
+  float body = exp(-vT * 1.7) * core;
+  vec3 col = hue * body * 1.25;
+  // a short blue-pink mach disc just aft of the nozzle at low power
+  col += vec3(0.35, 0.4, 1.0) * exp(-vT * 18.0) * core * 0.4 * (1.0 - 0.5 * uAB);
+  // shock diamonds: small bright cells at regular spacing, weaker downstream
   float s = x / uSpacing - 0.55;
   float n = floor(s + 0.5);
   float f = abs(s - n) * 2.0; // 0 at a cell centre, 1 between cells
-  float cell = pow(max(0.0, 1.0 - f * 1.6), 2.0) * step(0.0, n) * exp(-n * 0.42);
-  float tight = pow(vRim, 10.0 - 7.0 * (1.0 - f));
-  col += vec3(1.0, 0.78, 0.45) * cell * tight * 2.2;
+  float cell = pow(max(0.0, 1.0 - f * 2.2), 2.0) * step(0.0, n) * exp(-n * 0.55);
+  col += vec3(1.0, 0.72, 0.38) * cell * pow(vRim, 3.0) * 0.75;
   // flicker
-  col *= 0.9 + 0.1 * sin(uTime * 61.0 + vAng * 3.0 + x * 0.7);
-  float fade = smoothstep(1.0, 0.75, vT) * smoothstep(0.0, 0.03, vT);
-  gl_FragColor = vec4(col * uGlow * uAB * fade, 1.0);
+  col *= 0.88 + 0.12 * sin(uTime * 61.0 + vAng * 3.0 + x * 0.7);
+  float fade = smoothstep(1.0, 0.7, vT) * smoothstep(0.0, 0.03, vT);
+  float k = uAB * fade * face * (1.0 + 0.8 * uNight) * uGlow / 7.0;
+  gl_FragColor = vec4(min(col * k, vec3(1.15)) * uInvExp, 1.0);
 }`;
   let plumeGeo = null;
   function geo() {
@@ -62,7 +70,7 @@ void main() {
   }
   W.makePlume = function (r) {
     const mat = new T.ShaderMaterial({
-      uniforms: { uAB: { value: 0 }, uLen: { value: r * 10 }, uR: { value: r }, uTime: A().uTime, uSpacing: { value: r * 1.7 }, uGlow: { value: 9 }, uCurv: A().uCurv },
+      uniforms: { uAB: { value: 0 }, uLen: { value: r * 10 }, uR: { value: r }, uTime: A().uTime, uSpacing: { value: r * 1.7 }, uGlow: { value: 7 }, uCurv: A().uCurv, uInvExp: A().uInvExp, uNight: A().uNight },
       vertexShader: PLUME_V, fragmentShader: PLUME_F, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
     });
     const m = new T.Mesh(geo(), mat); m.frustumCulled = false; m.renderOrder = 8;
@@ -76,7 +84,7 @@ void main() {
     u.uLen.value = r * (5 + 11 * stage);
     // the jet is more under-expanded at full reheat and at altitude: cells stretch out
     u.uSpacing.value = r * (1.35 + 0.6 * stage) * (1 + 0.25 * smooth(0, 12000, alt));
-    u.uGlow.value = 3.5 + 3.5 * stage;
+    u.uGlow.value = 5 + 2 * stage;
   };
 
   // ---------------- wingtip vortex ribbons ----------------

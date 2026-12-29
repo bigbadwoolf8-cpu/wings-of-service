@@ -12,7 +12,7 @@
   // noz: optional nozzle list [[x, y, z, r], ...] (metres, after normalising); otherwise automatic.
   const CFG = {
     T6: { nose: '-x', len: 10.16, ids: ['T6A', 'T6B', 'TEXANT1']  , pit: 1, eyeAt: [0, 0.85, -1.5] },
-    PREFECT: { nose: '+z', len: 9.1, ids: ['PREFECT', 'PREFECTI'] , surf: ['ail', 'stab', 'rud'] },
+    PREFECT: { nose: '+z', len: 9.1, ids: ['PREFECT', 'PREFECTI'] , surf: ['ail', 'stab', 'rud'], gearExtra: [[1.15, 1.95, -1.2, -0.12, -1.65, -0.45], [-1.95, -1.15, -1.2, -0.12, -1.65, -0.45], [-0.35, 0.35, -1.2, -0.4, -3.6, -2.5]] },
     PC7: { nose: '-x', len: 9.78, ids: ['PC7']  , pit: 1, eyeAt: [0, 0.85, -1.0] },
     T45: { nose: '-x', len: 11.99, ids: ['T45', 'T45I'] , pit: 1 },
     T38: { nose: '-x', len: 14.14, ids: ['T38', 'T38I'] , noz: [[0.25,-0.11,7.0,0.22],[-0.25,-0.11,7.0,0.22]] , pit: 1 , surf: ['stab'] },
@@ -27,8 +27,8 @@
     F15: { nose: '+z', len: 19.43, ids: ['F15E', 'F15EX'] , noz: [[0.75,-0.22,9.4,0.48],[-0.75,-0.22,9.4,0.48]], fold: [{ box: [1.3, 0.3, 4, -0.8, 2.3], minTop: 1.0, hinge: [0.62, -0.52], angle: 0.714, brake: true }] , surf: ['stab'] },
     MIG29: { nose: '+x', len: 17.37, ids: ['MIG29UPG', 'MIG29K', 'MIG29KR'] , noz: [[0.87,-0.39,7.2,0.46],[-0.87,-0.39,7.2,0.46]]  , pit: 1, eyeAt: [0, 0.86, -3.05] , tailMax: 1.1 },
     M2000: { nose: '-x', len: 14.36, ids: ['M2000'] , noz: [[0,-0.15,7.3,0.48]]  , pit: 1, eyeAt: [0, 0.55, -2.5] , surf: ['rud'] },
-    TYPHOON: { nose: '+x', len: 15.96, ids: ['TYPHOON'] , noz: [[0.5,-0.17,7.0,0.33],[-0.5,-0.17,7.0,0.33]]  },
-    SR71: { nose: 'pca', hint: [-0.73, 0, -0.68], len: 32.74, ids: ['SR71'] , noz: [[4.45,0,16.0,0.62],[-4.45,0,16.0,0.62]] , surf: ['evn'] },
+    TYPHOON: { nose: '+x', len: 15.96, ids: ['TYPHOON'] , gearExtra: [[1.3, 2.6, -2.6, -0.62, 0.5, 2.7], [-2.6, -1.3, -2.6, -0.62, 0.5, 2.7]], noz: [[0.5,-0.17,7.0,0.33],[-0.5,-0.17,7.0,0.33]]  },
+    SR71: { nose: 'pca', hint: [-0.73, 0, -0.68], len: 32.74, ids: ['SR71'] , gearExtra: [[1.7, 3.4, -2.6, -1.35, 4.4, 7.6], [-3.4, -1.7, -2.6, -1.35, 4.4, 7.6]], noz: [[4.45,0,16.0,0.62],[-4.45,0,16.0,0.62]] , surf: ['evn'] },
     SU57: { nose: '+z', len: 20.1, ids: ['SU57'] , noz: [[1.42,0.26,8.7,0.52],[-1.42,0.26,8.7,0.52]]  , pit: 1, eyeAt: [0, 1.35, -4.3] , tailMax: 1.1 },
     HAWKT1: { nose: '+z', len: 11.96, ids: ['HAWK132', 'HAWKT2', 'HAWKI', 'HAWKIN', 'HAWKT2I', 'HAWKRN'], pg: { nose: 0.2, main: 0.57, half: 1.73 } },
     JAGUAR: { nose: '-x', len: 16.83, ids: ['JAGUAR'], noz: [[0.46, -0.14, 5.9, 0.38], [-0.46, -0.14, 5.9, 0.38]], fold: [{ hx: 0.7, poly: [[-1.98, 0.98], [-2.5, 2.3], [-2.95, 2.3], [-3.3, 1.58], [-2.73, 0.98]], hinge: [1.0, -2.09], angle: -0.8 }] },
@@ -36,10 +36,13 @@
     TU160: { nose: '+z', len: 54.1, ids: ['TU160'], noz: [[4.0, -2.6, 12, 0.6], [5.8, -2.6, 12, 0.6], [-4.0, -2.6, 12, 0.6], [-5.8, -2.6, 12, 0.6]] },
     C17: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 53.04, ids: ['C17', 'C17IN', 'C17UK'], pg: { nose: 0.12, main: 0.5, half: 2.6, cargo: 3, wr: 0.65, twinNose: 1 } , surf: ['stab', 'rud'] },
     C130: { nose: 'pca', hint: [-0.7, 0, 0.7], yawAdd: Math.PI / 2, len: 29.79, ids: ['C130J', 'C130JIN'], gen: [-0.5, -0.3, -12.9], pg: { nose: 0.12, main: 0.47, half: 2.0, cargo: 2, wr: 0.58, twinNose: 1 } , surf: ['stab'] },
-    F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1 },
+    F14: { nose: 'pca', hint: [-0.7, 0, 0.7], len: 19.1, ids: ['F14D'], gen: [0, 1.35, -4.35], noz: [[1.5, 0, 9.2, 0.6], [-1.5, 0, 9.2, 0.6]] , tailMax: 1.1, gearBoxes: [[-3.6, 3.6, -2.2, -0.22, 1.2, 3.9], [-0.28, 0.28, -2.2, -0.62, -5.7, -2.8]] },
     TEJAS: { nose: '+z', len: 13.2, ids: ['TEJAS'], noz: [[0, 0.05, 6.5, 0.42]], fold: [{ hx: 0.7, poly: [[-1.5, 0.84], [-2.25, 2.1], [-2.45, 2.15], [-2.8, 1.45], [-2.25, 0.38], [-1.92, 0.38]], hinge: [0.82, -1.55], angle: -0.953 }] , surf: ['rud'] },
     IL78: { nose: '-z', len: 46.6, ids: ['IL78', 'IL78RU', 'IL76', 'IL76RU'] },
-    // KC135: its lettering is modelled into the airframe and cannot be removed; uses the built-in shape
+    KC135: { nose: '-z', len: 41.53, ids: ['KC135'], pg: { nose: 0.13, main: 0.53, half: 3.0, wr: 0.56, twinNose: 1, leg: 1.2, ground: -4.1, attachM: -1.7, attachN: -1.3 },
+      // the refuelling boom is modelled lowered: raised here to where it rides in cruise
+      fold: [{ hx: 1.6, poly: [[7.6, -1.3], [19.5, -6.2], [19.5, -8.2], [7.6, -2.9]], hinge: [-2.05, 8.4], angle: -0.42 }], refit: 1 },
+    // KC135: the modelled lettering and insignia are taken out when the file is prepared (kcclean.mjs)
     MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
     A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] , surf: ['stab'] },
   };
@@ -184,11 +187,63 @@
   // Landing gear merged into the airframe mesh: the triangles near the ground that belong to parts
   // touching the ground (wheels and the lower legs, not tanks or bombs) are cut out into a mesh that
   // can be hidden when the gear is up.
-  function splitGear(root, bb, cutH) {
+  // gear given as boxes in model space ([x0,x1,y0,y1,z0,z1]): every triangle wholly inside a box
+  // belongs to the landing gear and hides when it retracts
+  function boxGear(root, boxes, skip) {
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3(), out = [];
+    const inside = p => boxes.some(b => p.x >= b[0] && p.x <= b[1] && p.y >= b[2] && p.y <= b[3] && p.z >= b[4] && p.z <= b[5]);
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position && !(o.material && o.material.transparent) && !(skip && skip.has(o))) meshes.push(o); });
+    meshes.forEach(o => {
+      const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
+      const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), inn = new Uint8Array(P.count);
+      for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(M); inn[k] = inside(v) ? 1 : 0; }
+      const keep = [], gi = [];
+      for (let t = 0; t < tri; t++) { const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2; (inn[a] && inn[b] && inn[c] ? gi : keep).push(a, b, c); }
+      if (!gi.length) return;
+      const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
+      const gmesh = new T.Mesh(compactGeometry(gm, gi), o.material); gmesh.name = 'gear_split'; gmesh.castShadow = true; gmesh.receiveShadow = true;
+      o.add(gmesh); out.push(gmesh);
+    });
+    return out;
+  }
+  // Gear found automatically: the pieces touching the ground (wheels) mark where each leg is; the
+  // box above each one, up to the airframe's lower skin, holds its leg, struts and doors
+  function autoGear(root, bb, cutH, skip) {
+    const comps = splitGear(root, bb, cutH, true, skip); if (!comps.length) return [];
+    // merge pieces into clusters (a twin-wheel leg is one cluster)
+    const cl = [];
+    comps.forEach(b => { const c = cl.find(q => q.clone().expandByScalar(0.6).intersectsBox(b)); if (c) c.union(b); else cl.push(b.clone()); });
+    root.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(root.matrixWorld).invert();
+    const rc = new T.Raycaster(); rc.far = 20;
+    const boxes = [];
+    cl.forEach(b => {
+      const c = b.getCenter(new T.Vector3()), sz = b.getSize(new T.Vector3());
+      // lower skin above the wheel: lowest first hit of rays going up beside the leg
+      // rays from below the wheel, a little to each side: the first hit above the wheel top is
+      // doors, legs or skin; the middle value of several rays is taken so one strut does not decide
+      const hs = [];
+      for (const [dx, dz] of [[0.8, 0], [-0.8, 0], [0, 1.0], [0, -1.0], [0.6, 0.7], [-0.6, -0.7], [0.6, -0.7], [-0.6, 0.7]]) {
+        rc.set(new T.Vector3(c.x + dx, b.max.y + 0.05, c.z + dz), new T.Vector3(0, 1, 0));
+        const h = rc.intersectObject(root, true).find(q => q.object.isMesh && q.object.name !== 'gear_split' && !(skip && skip.has(q.object)) && !(q.object.material && q.object.material.transparent));
+        if (h) hs.push(h.point.y);
+      }
+      hs.sort((p, q) => p - q);
+      // the highest of the rays (doors and struts reach the skin), but not far above the lowest
+      let belly = hs.length ? Math.max(hs[Math.floor(hs.length / 2)], Math.min(hs[hs.length - 1], hs[0] + 0.9)) : b.max.y + 1.2;
+      belly = Math.max(belly, b.max.y + 0.5);
+      // built in world space, then taken into the root's own frame (boxGear works there)
+      const wb = new T.Box3(new T.Vector3(b.min.x - 0.45, bb.min.y - 0.2, b.min.z - Math.max(0.9, sz.z)), new T.Vector3(b.max.x + 0.45, belly - 0.04, b.max.z + Math.max(0.9, sz.z))).applyMatrix4(inv);
+      boxes.push([wb.min.x, wb.max.x, wb.min.y, wb.max.y, wb.min.z, wb.max.z]);
+    });
+    return boxGear(root, boxes, skip);
+  }
+  function splitGear(root, bb, cutH, dry, skip) {
     root.updateMatrixWorld(true);
     const y0 = bb.min.y, yCut = y0 + cutH, v = new T.Vector3();
     const out = [];
-    const meshes = []; root.traverse(o => { if (o.isMesh && o.name !== 'prop_split' && o.name !== 'prop_disc' && !(o.material && o.material.transparent)) meshes.push(o); });
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.name !== 'prop_split' && o.name !== 'prop_disc' && !(o.material && o.material.transparent) && !(skip && skip.has(o))) meshes.push(o); });
     meshes.forEach(o => {
       const gm = o.geometry, P = gm.attributes.position; if (!P) return;
       const idx = gm.index ? gm.index.array : null, tri = idx ? idx.length / 3 : P.count / 3;
@@ -204,8 +259,16 @@
       const triN = cand.map(t => { const vs = [0, 1, 2].map(j => idx ? idx[t * 3 + j] : t * 3 + j); const ns = vs.map(x => node(key[x])); par[find(ns[1])] = find(ns[0]); par[find(ns[2])] = find(ns[0]); return { t, vs, n: ns[0] }; });
       const minY = new Map();
       triN.forEach(q => { const r = find(q.n); const m = Math.min(wy[q.vs[0]], wy[q.vs[1]], wy[q.vs[2]]); minY.set(r, Math.min(minY.has(r) ? minY.get(r) : 1e9, m)); });
-      const take = new Set(); triN.forEach(q => { if (minY.get(find(q.n)) < y0 + 0.12) take.add(q.t); });
+      const gTol = dry ? 0.32 : 0.12; // some models sit nose-down: main wheels clear the ground a little
+      const take = new Set(); triN.forEach(q => { if (minY.get(find(q.n)) < y0 + gTol) take.add(q.t); });
       if (!take.size) return;
+      if (dry) {
+        // bounding boxes of the ground-touching pieces (wheels and the lower legs)
+        const bx = new Map();
+        triN.forEach(q => { const r = find(q.n); if (!(minY.get(r) < y0 + gTol)) return; let b = bx.get(r); if (!b) { b = new T.Box3(); bx.set(r, b); } q.vs.forEach(x => b.expandByPoint(v.fromBufferAttribute(P, x).applyMatrix4(o.matrixWorld))); });
+        bx.forEach(b => out.push(b));
+        return;
+      }
       const keep = [], gi = [];
       for (let t = 0; t < tri; t++) { const a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2; (take.has(t) ? gi : keep).push(a, b, c); }
       const ng = gm.clone(); ng.setIndex(keep); ng.computeBoundingSphere(); o.geometry = ng;
@@ -306,9 +369,9 @@
     const zN = bb.min.z + L * g.nose, zM = bb.min.z + L * g.main;
     const r = g.wr || Math.min(0.58, Math.max(0.3, L * 0.026)), rn = r * 0.7;
     const legLen = g.cargo ? 0.35 : (g.leg || L * 0.062);
-    const aM = lowerSurfaceY(root, g.half, zM, bb.min.y + 0.5), aN = lowerSurfaceY(root, 0, zN, bb.min.y + 0.5);
+    const aM = g.attachM !== undefined ? g.attachM : lowerSurfaceY(root, g.half, zM, bb.min.y + 0.5), aN = g.attachN !== undefined ? g.attachN : lowerSurfaceY(root, 0, zN, bb.min.y + 0.5);
     // the ground is below the wheels and below anything hanging under the airframe
-    const groundY = Math.min(aM - legLen - 2 * r, bb.min.y - 0.18);
+    const groundY = g.ground !== undefined ? g.ground : Math.min(aM - legLen - 2 * r, bb.min.y - 0.18);
     const parts = [];
     const wheel = (rad, w, x, y, z) => {
       const grp = new T.Group(); grp.position.set(x, y, z); grp.userData.wheel = 1;
@@ -522,8 +585,10 @@
           ms.forEach(m => { if (m.map) m.map.anisotropy = 4; if (m.transparent) m.depthWrite = false; m.needsUpdate = true; });
           o.castShadow = !ms.some(m => m.transparent); o.receiveShadow = true; o.frustumCulled = true;
         });
-        const { root, bb } = normalise(g.scene, cfg);
+        const nm = normalise(g.scene, cfg), root = nm.root; let bb = nm.bb;
         if (cfg.fold) cfg.fold.forEach(f => { const n = foldParts(root, f); if (!n) console.warn('model ' + k + ': nothing to fold'); });
+        // a folded part (a tanker's boom raised to its stowed place) may have set the lowest point
+        if (cfg.fold && cfg.refit) { root.updateMatrixWorld(true); bb = new T.Box3().setFromObject(root, true); }
         const pr = cfg.prop ? splitProp(root, bb) : null;
         const meta = analyse(root, bb, cfg, k);
         if (pr) { meta.props = [pr.mesh]; meta.disc = pr.disc; }
@@ -539,9 +604,20 @@
           // gear modelled here: nothing of the airframe itself is hidden when it retracts
           const pg = buildGear(root, bb, cfg);
           meta.gear = pg.parts; meta.gearH = -pg.groundY;
+        } else if (cfg.gearBoxes) {
+          meta.gear = meta.gear.concat(boxGear(root, cfg.gearBoxes));
         } else {
           const named = meta.gear.filter(o => /gear|wheel|tire|tyre|strut|landing/i.test(o.name || ''));
-          if (named.length < 3) { const sg = splitGear(root, bb, cfg.gearCut || (cfg.prop ? 0.55 : 0.75)); if (sg.length) meta.gear = meta.gear.concat(sg); }
+          // named gear parts first, then whatever is still standing on the ground and the legs above it
+          const cut = cfg.gearCut || (cfg.prop ? 0.55 : 0.75);
+          if (cfg.noAutoGear) { if (named.length < 3) { const sg = splitGear(root, bb, cut); if (sg.length) meta.gear = meta.gear.concat(sg); } }
+          else {
+            const hidden = new Set(); meta.gear.forEach(o => o.traverse(q => hidden.add(q)));
+            const vis = []; root.traverse(o => { if (o.isMesh && hidden.has(o)) { vis.push([o, o.visible]); o.visible = false; } });
+            const sg = autoGear(root, bb, cut, hidden); vis.forEach(([o, v]) => { o.visible = v; });
+            if (sg.length) meta.gear = meta.gear.concat(sg);
+          }
+          if (cfg.gearExtra) meta.gear = meta.gear.concat(boxGear(root, cfg.gearExtra));
         }
         meta.plumes.forEach(o => { o.visible = false; });
         const hp = W.gltfHardpoints ? W.gltfHardpoints(root, bb, meta.tips) : null;
