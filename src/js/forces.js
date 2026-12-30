@@ -18,6 +18,13 @@
   }
   // a gun firing at the player: tracers toward the lead point, a hit chance inside the kill radius
   function gunAt(f, from, range, rate, dt, kill) {
+    // joined co-op players in reach take fire too (their damage is sent to their machine)
+    if (W.Net && f.net) W.Net.targets(f).forEach(p => {
+      const d = from.distanceTo(p.pos); if (d > range || Math.random() > dt * rate) return;
+      const aim = p.pos.clone().add(new T.Vector3(rnd(-60, 60), rnd(-40, 40), rnd(-60, 60)).multiplyScalar(d / range));
+      tracer(f, from.clone(), from.clone().lerp(aim, 0.7));
+      if (aim.distanceTo(p.pos) < (kill || 45)) W.Net.send({ t: 'dmg', to: p.netId, kind: 'gun', by: -1, who: 'ground fire' });
+    });
     const P = f.plane; if (P.crashed) return;
     const d = from.distanceTo(P.pos); if (d > range || Math.random() > dt * rate) return;
     const aim = P.pos.clone().addScaledVector(P.vel, d / 1000).add(new T.Vector3(rnd(-60, 60), rnd(-40, 40), rnd(-60, 60)).multiplyScalar(d / range));
@@ -91,6 +98,14 @@
     const agl = P.pos.y - Math.max(0, f.world.groundHeight(P.pos.x, P.pos.z));
     if (t.samShip) {
       s.cd -= dt;
+      // the nearest player in the ship's SAM envelope
+      let tgt = f.playerTarget(), td = d, tagl = agl;
+      if (W.Net && f.net) W.Net.targets(f).forEach(p => { const dd = t.pos.distanceTo(p.pos), pa = p.pos.y - Math.max(0, f.world.groundHeight(p.pos.x, p.pos.z)); if (pa > 25 && (dd < td || P.crashed || tagl <= 25)) { tgt = p; td = dd; tagl = pa; } });
+      if (tgt !== f.playerTarget() && alert && td < 16000 && s.cd <= 0) {
+        s.cd = rnd(16, 24);
+        const launcher = { pos: t.pos.clone().add(new T.Vector3(0, 14, 0)), vel: new T.Vector3(0, 50, 0), fwd: new T.Vector3(0, 1, 0), up: new T.Vector3(1, 0, 0), hostileOwner: true, hostile: true };
+        W.EW.launch(f, launcher, tgt, 'rad', { agility: 2.4, hostile: true, launcher: t });
+      }
       if (alert && d < 16000 && agl > 25 && s.cd <= 0 && !P.crashed) {
         s.cd = rnd(16, 24);
         const launcher = { pos: t.pos.clone().add(new T.Vector3(0, 14, 0)), vel: new T.Vector3(0, 50, 0), fwd: new T.Vector3(0, 1, 0), up: new T.Vector3(1, 0, 0), hostileOwner: true };

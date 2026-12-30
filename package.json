@@ -1,6 +1,6 @@
 {
   "name": "wings-of-service",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Military pilot career game",
   "main": "src/main.js",
   "scripts": {
@@ -33,6 +33,12 @@
       "target": "dir",
       "icon": "build/icon.ico",
       "signAndEditExecutable": false
-    }
+    },
+    "extraResources": [
+      {
+        "from": "server",
+        "to": "server"
+      }
+    ]
   }
 }

@@ -24,9 +24,11 @@
       this.input.settings = this.settings;
       W.audio.vol = this.settings.volume; W.audio.voiceOn = this.settings.voice;
       document.addEventListener('click', () => W.audio.init(), { once: true });
-      try { const l = document.getElementById('loadmsg'), bar = document.querySelector('#loadbar i'); const set = (t, k) => { if (l) l.textContent = t; if (bar) bar.style.width = Math.round(k * 100) + '%'; }; set('Loading terrain…', 0.05); await W.loadTerrain(); set('Loading aircraft…', 0.4); await W.loadModels((i, n) => set('Loading aircraft ' + (i + 1) + ' / ' + n, 0.4 + 0.55 * (i + 1) / n)); set('Loading trees…', 0.96); if (W.TreeLib) await W.TreeLib.load(); set('Loading cities…', 0.98); if (W.CityLib) await W.CityLib.load(); } catch (e) { console.error(e); alert('Could not load the terrain data: ' + e.message); }
+      try { const l = document.getElementById('loadmsg'), bar = document.querySelector('#loadbar i'); const set = (t, k) => { if (l) l.textContent = t; if (bar) bar.style.width = Math.round(k * 100) + '%'; }; set('Loading terrain…', 0.05); await W.loadTerrain(); set('Loading aircraft…', 0.4); W.modelsDone = false; { const saves = await Promise.all([1, 2, 3].map(i => W.Saves.load(i).catch(() => null))); const latest = saves.filter(Boolean).sort((a, b) => b.saved - a.saved)[0]; const ids = []; if (latest) { const n = W.NATIONS[latest.nation], b = n && n.branches[latest.branch]; if (latest.assignment) ids.push(latest.assignment.acId); if (b) ids.push(...(b.aircraft || [])); } ['T6A', 'T7A', 'F16', 'SU30SM', 'KC135R'].forEach(x => ids.push(x)); const first = W.modelKeysFor ? W.modelKeysFor(ids) : null; await W.loadModels((i, n) => set('Loading aircraft ' + (i + 1) + ' / ' + n, 0.4 + 0.55 * (i + 1) / n), first); } set('Loading trees…', 0.96); if (W.TreeLib) await W.TreeLib.load(); set('Loading cities…', 0.98); if (W.CityLib) await W.CityLib.load(); } catch (e) { console.error(e); alert('Could not load the terrain data: ' + e.message); }
       try { this.flight = new W.Flight(this); } catch (e) { console.error(e); alert('Could not start 3D graphics (WebGL). Update your graphics driver and try again.\n\n' + e.message); }
       document.getElementById('loading').remove();
+      // the rest of the aircraft load in the background while the menus are open
+      W.loadModels((i, n) => { W.modelsProgress = [i + 1, n]; }).then(() => { W.modelsDone = true; }).catch(() => { W.modelsDone = true; });
       this.ui.title();
       this.padNav = new W.PadNav(this);
     }

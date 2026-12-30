@@ -40,7 +40,13 @@
           <h3>Host a game</h3>
           <label>Mode <select id="mp-mode"><option value="coop">Co-op mission (friends as wingmen)</option><option value="dogfight">Dogfight (everyone against everyone)</option></select></label>
           <label id="mp-kindl">Mission <select id="mp-kind">${COOP.map(k => '<option value="' + k[0] + '">' + k[1] + '</option>').join('')}</select></label>
+          <label class="chk">Open to friends on the internet (asks your router to forward the port) <input type="checkbox" id="mp-upnp"></label>
           <div class="row"><button class="btn primary" id="mp-host">Host</button></div>
+          <h3>Through a relay server</h3>
+          <p class="small muted">If your router will not forward the port, one of you can run the small relay in the game's server folder (node relay.js) on any machine with a public address.</p>
+          <label>Relay address <input type="text" id="mp-relay" placeholder="relay.example.com:47813" value="${esc(S.mpRelay || '')}"></label>
+          <div class="row"><button class="btn" id="mp-rhost">Host on the relay</button></div>
+          <div class="row"><input type="text" id="mp-room" placeholder="Room code" maxlength="8" style="width:120px;text-transform:uppercase"> <button class="btn" id="mp-rjoin">Join on the relay</button></div>
           <p class="small muted">The host's firewall must allow Wings of Service on private networks (TCP 47812, UDP 47811). Windows asks the first time you host.</p>
         </div></div>
         <div class="col-r"><div class="card"><h3>Games on your network</h3><div id="mp-found"><p class="small muted">Looking…</p></div>
@@ -50,7 +56,10 @@
       const readMe = () => { this.me = { name: r.querySelector('#mp-name').value.trim() || 'Pilot', ac: r.querySelector('#mp-ac').value, nation: r.querySelector('#mp-nat').value }; S.mpName = this.me.name; S.mpAc = this.me.ac; S.mpNation = this.me.nation; };
       r.querySelector('#mp-mode').onchange = e => { r.querySelector('#mp-kindl').style.display = e.target.value === 'coop' ? '' : 'none'; };
       ui.on('#mp-back', () => { this.leave(); ui.title(); });
-      ui.on('#mp-host', () => { readMe(); this.host(r.querySelector('#mp-mode').value, r.querySelector('#mp-kind').value); });
+      ui.on('#mp-host', async () => { readMe(); await this.host(r.querySelector('#mp-mode').value, r.querySelector('#mp-kind').value); if (r.querySelector('#mp-upnp').checked) this.openInternet(); });
+      const relayAddr = () => { const a = r.querySelector('#mp-relay').value.trim(); S.mpRelay = a; return a; };
+      ui.on('#mp-rhost', () => { readMe(); const a = relayAddr(); if (a) this.hostRelay(a, r.querySelector('#mp-mode').value, r.querySelector('#mp-kind').value); });
+      ui.on('#mp-rjoin', () => { readMe(); const a = relayAddr(), c = r.querySelector('#mp-room').value.trim().toUpperCase(); if (a && c) this.joinRelay(a, c); });
       ui.on('#mp-join', () => { readMe(); const a = r.querySelector('#mp-addr').value.trim(); if (a) this.join(a); });
       ['#mp-name', '#mp-ac', '#mp-nat'].forEach(sel => r.querySelector(sel).addEventListener('change', () => { readMe(); if (this.role === 'client') this.send({ t: 'hello', p: this.me }); if (this.role === 'host') { this.players[0] = Object.assign({ id: 0 }, this.me); this.pushLobby(); } }));
       this.drawFound(); this.drawRoom();
@@ -67,7 +76,7 @@
       el.style.display = '';
       const pl = Object.values(this.players);
       el.innerHTML = '<h3>' + (this.role === 'host' ? 'Your game' : 'Joined game') + ' <span class="muted small">' + (this.mode === 'dogfight' ? 'Dogfight' : 'Co-op: ' + (COOP.find(k => k[0] === this.kind) || ['', ''])[1]) + '</span></h3>' +
-        (this.ips ? '<p class="small muted">Others can join at ' + esc(this.ips.join(' or ')) + '</p>' : '') +
+        (this.ips ? '<p class="small muted">Others on your network can join at ' + esc(this.ips.join(' or ')) + '</p>' : '') + (this.inet ? '<p class="small">' + esc(this.inet.msg) + '</p>' : '') +
         pl.map(p => '<p>' + (p.id === 0 ? '★ ' : '') + '<b>' + esc(p.name) + '</b> <span class="muted small">' + esc((W.AC[p.ac] || {}).name || p.ac) + ' · ' + esc((W.NATIONS[p.nation] || {}).name || '') + '</span></p>').join('') +
         (this.role === 'host' ? '<div class="row"><button class="btn primary" id="mp-start">Start</button> <button class="btn ghost" id="mp-stop">Close the game</button></div>' : '<p class="small muted">Waiting for the host to start…</p><div class="row"><button class="btn ghost" id="mp-stop">Leave</button></div>');
       const b = el.querySelector('#mp-start'); if (b) b.onclick = () => this.startAll();
@@ -80,6 +89,30 @@
       this.drawRoom();
     },
     info() { return { name: this.me.name + '\'s game', mode: this.mode, kind: this.kind }; },
+    async openInternet() {
+      if (!api().netUpnp) return;
+      this.inet = { msg: 'Asking the router to forward port 47812…' }; this.drawRoom();
+      const r = await api().netUpnp();
+      this.inet = r.ok ? { msg: 'Friends on the internet join at ' + (r.ext || 'your public address') + (r.ext ? '' : ' (look it up)') + '. The router forwards TCP port ' + r.port + '.' } : { msg: 'Could not open the router: ' + r.why + ' Forward TCP port 47812 to this PC by hand, or use a relay.' };
+      this.drawRoom();
+    },
+    async hostRelay(addr, mode, kind) {
+      this.leave();
+      this.mode = mode; this.kind = kind; this.id = 0;
+      const r = api().netRelay ? await api().netRelay(addr, 'host') : { ok: false, why: 'not available' };
+      if (!r.ok) { W.toast('Relay: ' + r.why); return; }
+      this.role = 'host'; this.players = { 0: Object.assign({ id: 0 }, this.me) }; this.ips = null;
+      this.inet = { msg: 'Room code ' + r.room + ' on ' + addr + '. Friends enter the relay address and this code.' };
+      this.drawRoom();
+    },
+    async joinRelay(addr, code) {
+      this.leave();
+      const r = api().netRelay ? await api().netRelay(addr, 'join', code) : { ok: false, why: 'not available' };
+      if (!r.ok) { W.toast('Relay: ' + r.why); return; }
+      this.role = 'client'; this.players = {};
+      this.send({ t: 'hello', p: this.me });
+      this.drawRoom();
+    },
     async join(addr) {
       this.role = 'client'; this.players = {};
       const ok = api().netJoin ? await api().netJoin(addr) : false;
@@ -89,7 +122,7 @@
     },
     leave() {
       if (api().netStop) api().netStop(); if (api().netFind) api().netFind(false);
-      this.role = null; this.players = {}; this.inFlight = false; this.ips = null;
+      this.role = null; this.players = {}; this.inFlight = false; this.ips = null; this.inet = null;
     },
     pushLobby() { this.send({ t: 'lobby', players: this.players, mode: this.mode, kind: this.kind }); if (api().netInfo) api().netInfo(this.info()); this.drawRoom(); },
 
@@ -103,9 +136,10 @@
         if (t === 'hello') { this.players[m.from] = Object.assign({ id: m.from }, m.p); this.send({ t: 'you', id: m.from }, m.from); this.pushLobby(); return; }
         if (t === 'leave') { delete this.players[m.from]; this.dropPuppet(m.from); this.pushLobby(); if (this.inFlight) this.say(((this.players[m.from] || {}).name || 'A player') + ' has left the game.'); return; }
         // relay players' own state to everyone else
-        if (t === 'st' || t === 'down' || t === 'fx' || t === 'chat') { m.id = m.from; this.send(m, undefined, m.from); }
+        if (t === 'st' || t === 'down' || t === 'fx' || t === 'chat' || t === 'vo') { m.id = m.from; this.send(m, undefined, m.from); }
         if (t === 'dmg') { if (m.to === 0) this.takeDamage(m); else this.send(m, m.to); return; }
         if (t === 'hit') { this.hostHit(m); return; }
+        if (t === 'cm') { const f = W.app.flight, p = this.puppets.get(m.from); if (f && p && this.inFlight) W.EW.dropDecoys(f, p, m.kind, true); return; }
       } else if (this.role === 'client') {
         if (t === 'you') { this.id = m.id; return; }
         if (t === 'lobby') { this.players = m.players; this.mode = m.mode; this.kind = m.kind; this.drawRoom(); return; }
@@ -119,7 +153,57 @@
       if (t === 'st') this.remoteState(m);
       else if (t === 'down') { this.say((this.players[m.id] || {}).name + ' is down' + (m.by !== undefined && this.players[m.by] ? ', shot down by ' + this.players[m.by].name : '') + '.'); const p = this.puppets.get(m.id); if (p) p.downed = true; if (this.role === 'host') this.checkRound(); }
       else if (t === 'fx') { const f = W.app.flight; if (f && f.world) { this._fx = true; f.world.explosion(new T.Vector3(m.p[0], m.p[1], m.p[2]), m.s); this._fx = false; } }
-      else if (t === 'chat') this.say((this.players[m.id] || {}).name + ': ' + m.text);
+      else if (t === 'chat') { this.say(m.id === -1 ? m.text : (this.players[m.id] || {}).name + ': ' + m.text); if (m.voice && m.id !== -1) W.audio.say(m.text, false, 'wing', 2); }
+      else if (t === 'vo') this.voiceIn(m);
+    },
+    // quick radio calls: the comms menu (Tab) swaps to these during a multiplayer sortie
+    CALLS: [
+      { k: 'say', t: 'Engaging', text: 'Engaging.' }, { k: 'say', t: 'Need help!', text: 'I need help, bandit on my six!' },
+      { k: 'say', t: 'Tally bandit', text: 'Tally one bandit.' }, { k: 'say', t: 'Good kill', text: 'Good kill, good kill.' },
+      { k: 'say', t: 'Winchester (out of weapons)', text: 'Winchester, out of weapons.' }, { k: 'say', t: 'Bingo fuel, RTB', text: 'Bingo fuel, returning to base.' },
+      { k: 'say', t: 'Rejoin on me', text: 'Rejoin on me.' }, { k: 'say', t: 'Missile, defending!', text: 'Missile inbound, defending!' },
+      { k: 'picture', t: 'Request picture (AWACS)' }, { k: 'radar', t: 'Radar on / silent' }
+    ],
+    call(f, it) {
+      const me = (this.players[this.id] || this.me).name;
+      f.hud.message(me + ': ' + it.text, W.HUDCOL.CYAN, 3); W.audio.blip(900, 0.04, 0.06);
+      this.send({ t: 'chat', id: this.id, text: it.text, voice: true });
+    },
+    // push to talk: hold the key below Esc (`). Opus audio goes out in short pieces as you speak.
+    async pttDown() {
+      if (this.rec || !this.inFlight) return;
+      try {
+        if (!this.mic) this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        const r = this.rec = new MediaRecorder(this.mic, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 24000 });
+        const tx = this.tx = (this.tx || 0) + 1; let seq = 0;
+        r.ondataavailable = async e => { if (!e.data || !e.data.size) return; const b = new Uint8Array(await e.data.arrayBuffer()); let str = ''; for (let i = 0; i < b.length; i += 8192) str += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); this.send({ t: 'vo', id: this.id, tx, s: seq++, d: btoa(str) }); };
+        r.onstop = () => { this.send({ t: 'vo', id: this.id, tx, end: 1 }); };
+        r.start(200);
+        const f = W.app.flight; if (f && f.hud) f.hud.message('TRANSMITTING', W.HUDCOL.CYAN, 1);
+        W.audio.blip(1200, 0.03, 0.05);
+      } catch (e) { this.rec = null; W.toast('Microphone not available: ' + (e.message || e)); }
+    },
+    pttUp() { if (this.rec) { try { this.rec.stop(); } catch (e) { /* stopped */ } this.rec = null; W.audio.blip(800, 0.03, 0.05); } },
+    voiceIn(m) {
+      const V = this.vin = this.vin || {};
+      let v = V[m.id];
+      if (!v || v.tx !== m.tx) {
+        if (v && v.audio) { try { v.audio.pause(); } catch (e) { /* gone */ } }
+        if (m.end) return;
+        const ms = new MediaSource(), audio = new Audio(); audio.src = URL.createObjectURL(ms); audio.volume = Math.min(1, (W.app.settings.volume || 0.8) * 1.4);
+        v = V[m.id] = { tx: m.tx, ms, audio, q: [], sb: null, end: false };
+        ms.addEventListener('sourceopen', () => { v.sb = ms.addSourceBuffer('audio/webm;codecs=opus'); v.sb.addEventListener('updateend', () => this.voicePump(v)); this.voicePump(v); });
+        audio.play().catch(() => { });
+        const f = W.app.flight; if (f && f.hud) f.hud.message(((this.players[m.id] || {}).name || 'Radio') + ' is talking', W.HUDCOL.CYAN, 1.5);
+      }
+      if (m.end) { v.end = true; this.voicePump(v); return; }
+      const bin = atob(m.d), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      v.q.push(u); this.voicePump(v);
+    },
+    voicePump(v) {
+      if (!v.sb || v.sb.updating) return;
+      if (v.q.length) { try { v.sb.appendBuffer(v.q.shift()); } catch (e) { /* dropped piece */ } return; }
+      if (v.end && v.ms.readyState === 'open') { try { v.ms.endOfStream(); } catch (e) { /* ended */ } }
     },
     say(text) { const f = W.app.flight; if (f && f.hud && f.running) f.hud.message(text, W.HUDCOL.CYAN, 4); else W.toast(text); },
 
@@ -187,9 +271,11 @@
           const ais = f.ais.filter(a => !a.netPuppet).map(a => { a._nid = a._nid || this.nid++; return [a._nid, a.isHelo ? 'HELO_AI' : a.ac.id, a.hostile ? 1 : 0, r3(a.pos.x), r3(a.pos.y), r3(a.pos.z)].concat(q4(a.model.quaternion), [a.alive ? 1 : 0]); });
           const tg = f.targets.map(t => { t._nid = t._nid || this.nid++; return [t._nid, t.kind, r3(t.pos.x), r3(t.pos.z), +(t.mesh ? t.mesh.rotation.y : 0).toFixed(3), t.alive ? 1 : 0, t.hostile === false ? 0 : 1, t.marker ? (t.marker.label || 'TGT') : '']; });
           const obj = f.ctx.objectives.map(o => [o.text, o.done ? 1 : 0]);
-          this.send({ t: 'w', ais, tg, obj, title: f.ctx.title });
+          const hm = (f.weapons.missiles || []).filter(x => x.hostile && x.mesh && x.target && x.target.netRef && x.target.netRef.player !== undefined).slice(0, 12).map(x => [x.target.netRef.player, r3(x.pos.x), r3(x.pos.y), r3(x.pos.z)].concat(q4(x.mesh.quaternion)));
+          this.send({ t: 'w', ais, tg, obj, hm, title: f.ctx.title });
         }
       }
+      if (this.role === 'host' && this.mode === 'coop') this.hostThreats(f, dt);
       // puppets glide between updates
       this.puppets.forEach(p => {
         if (!p.net) return;
@@ -197,6 +283,7 @@
         const k = Math.min(0.3, age);
         p.pos.set(p.net.p[0] + p.net.v[0] * k, p.net.p[1] + p.net.v[1] * k, p.net.p[2] + p.net.v[2] * k);
         p.attQ = p.attQ || new T.Quaternion(); p.attQ.slerp(new T.Quaternion(p.net.q[0], p.net.q[1], p.net.q[2], p.net.q[3]), Math.min(1, dt * 12));
+        p.speed = Math.hypot(p.net.v[0], p.net.v[1], p.net.v[2]);
         p.sync();
         p.model.visible = !p.downed;
         p.alive = !p.downed;
@@ -251,6 +338,13 @@
         p.net = a; p.pos.set(a[3], a[4], a[5]); p.attQ = q; p.sync();
         if (!a[10] && p.alive) { p.alive = false; p.model.visible = false; if (p.marker) p.marker.hidden = true; }
       });
+      // enemy missiles the host's world has fired at joined players
+      const hm = m.hm || [], list = this.hmMesh = this.hmMesh || [];
+      while (list.length < hm.length) { const mm = W.makeAAM ? W.makeAAM('mrm') : new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 3.6), new T.MeshStandardMaterial({ color: 0xcccccc })); f.world.scene.add(mm); list.push(mm); }
+      let warn = false;
+      list.forEach((mm, i) => { const x = hm[i]; mm.visible = !!x; if (!x) return; mm.position.set(x[1], x[2], x[3]); mm.quaternion.set(x[4], x[5], x[6], x[7]); if (Math.random() < 0.8) f.world.puff(mm.position.clone(), 0xdedede, 1.4, 1.8); if (x[0] === this.id) warn = true; });
+      if (warn && !this.mslWarn) f.hud.message('MISSILE INBOUND: flares and chaff, break!', W.HUDCOL.RED, 2.5);
+      this.mslWarn = warn;
       m.tg.forEach(t => {
         let g = this.remoteT.get('t' + t[0]);
         if (!g) {
@@ -291,8 +385,9 @@
       if (m.kind === 'gun') { f.plane.health -= 9; W.Damage.hit(f, 'gun'); }
       else { f.plane.health -= 70; W.Damage.hit(f, 'missile'); }
       if (W.DamageFX) W.DamageFX.hit(f, f.playerTarget(), m.kind, f.plane.pos.clone());
-      f.hud.message('Hit by ' + ((this.players[m.by] || {}).name || 'a player') + '!', W.HUDCOL.RED, 2);
-      if (f.plane.health <= 0) f.plane.crash('Shot down by ' + ((this.players[m.by] || {}).name || 'a player'));
+      const who = m.by === -1 ? (m.who || 'the enemy') : ((this.players[m.by] || {}).name || 'a player');
+      f.hud.message('Hit by ' + who + '!', W.HUDCOL.RED, 2);
+      if (f.plane.health <= 0) f.plane.crash('Shot down by ' + who);
     },
     // dogfight: the round ends when one pilot is left
     checkRound() {
@@ -304,6 +399,27 @@
         const why = win ? win.name + ' wins the round' : 'Nobody survived the round';
         setTimeout(() => { this.send({ t: 'end', passed: false, why }); if (!f.ended) f.finish(alive[0] === 0, why); }, 2500);
       }
+    },
+    // co-op host: the threats the mission placed also track and engage joined players
+    targets(f) { return this.role === 'host' && this.mode === 'coop' && this.inFlight ? [...this.puppets.values()].filter(p => p.alive && !p.downed && p.net) : []; },
+    hostThreats(f, dt) {
+      const ctx = f.ctx; if (!ctx || !ctx.threats || f.ended) return;
+      this.targets(f).forEach(p => {
+        const agl = p.pos.y - f.world.groundHeight(p.pos.x, p.pos.z);
+        ctx.threats.forEach(th => {
+          if (!th.site.alive || !th.radius) return;
+          const ex = th.netExp = th.netExp || {}, cd = th.netCd = th.netCd || {};
+          const d = Math.hypot(p.pos.x - th.pos.x, p.pos.z - th.pos.z), vis = d < th.radius * (ctx.stealthFactor || 1) && agl > 110;
+          ex[p.netId] = vis ? (ex[p.netId] || 0) + dt : Math.max(0, (ex[p.netId] || 0) - dt * 2);
+          cd[p.netId] = (cd[p.netId] || 0) - dt;
+          if (vis && ex[p.netId] > 4 && cd[p.netId] <= 0) {
+            cd[p.netId] = 16;
+            const launcher = { pos: th.pos.clone().add(new T.Vector3(0, 10, 0)), vel: new T.Vector3(0, 60, 0), fwd: new T.Vector3(0, 1, 0), up: new T.Vector3(1, 0, 0), hostileOwner: true, hostile: true };
+            W.EW.launch(f, launcher, p, 'rad', { agility: 2.4, hostile: true, launcher: th.site });
+            this.send({ t: 'chat', id: -1, text: 'SAM launch at ' + ((this.players[p.netId] || {}).name || 'you') + '!' }, p.netId);
+          }
+        });
+      });
     },
     // the host's mission has ended: end it for everyone
     hostEnded(f) { if (this.role === 'host' && this.mode === 'coop' && f.result) this.send({ t: 'end', passed: f.result.passed, why: f.result.reason || (f.result.passed ? 'Mission complete' : 'Mission failed') }); }
@@ -317,7 +433,11 @@
       C.prototype._netHooked = true;
       const oh = C.prototype.onHit;
       C.prototype.onHit = function (t, kind, owner, at) {
-        if (this.net && t && t.netRef && N.inFlight) { if (owner === this.plane) N.remoteHit(this, t, kind, at); return; }
+        if (this.net && t && t.netRef && N.inFlight) {
+          if (owner === this.plane) N.remoteHit(this, t, kind, at);
+          else if (t.netRef.player !== undefined && N.role === 'host' && N.mode === 'coop' && owner && (owner.hostile || owner.hostileOwner) && !this.ctx.simulatedWeapons) N.send({ t: 'dmg', to: t.netRef.player, kind: kind === 'gun' ? 'gun' : 'missile', by: -1, who: owner.isHelo ? 'a helicopter' : owner.ac ? 'a bandit' : 'a SAM' });
+          return;
+        }
         return oh.call(this, t, kind, owner, at);
       };
       const fin = C.prototype.finish;
@@ -329,6 +449,25 @@
     const tryHook = () => { if (!hook()) setTimeout(tryHook, 300); };
     tryHook();
     void F;
+  }
+  // radio calls replace the wingman list in the comms menu during a multiplayer sortie
+  {
+    const ch = W.Comms.choose.bind(W.Comms), up = W.Comms.update.bind(W.Comms);
+    let saved = null;
+    const swap = f => { const want = !!(f.net && N.inFlight); if (want && !saved) { saved = W.COMMS; W.COMMS = N.CALLS; } else if (!want && saved) { W.COMMS = saved; saved = null; } };
+    W.Comms.update = function (f, dt) { swap(f); return up(f, dt); };
+    W.Comms.choose = function (f, i) { swap(f); const it = W.COMMS[i]; if (it && it.k === 'say') { this.close(f); N.call(f, it); return; } return ch(f, i); };
+    window.addEventListener('keydown', e => { if (e.code === 'Backquote' && !e.repeat && N.inFlight) { N.pttDown(); e.preventDefault(); } }, true);
+    window.addEventListener('keyup', e => { if (e.code === 'Backquote' && N.inFlight) N.pttUp(); }, true);
+  }
+  // enemy fighters see the joined players as targets too
+  {
+    const fr = W.friendlies;
+    W.friendlies = function (ctx) { const l = fr(ctx); return N.inFlight && ctx.f && ctx.f.net ? l.concat(N.targets(ctx.f)) : l; };
+    const up = W.EW.update.bind(W.EW);
+    W.EW.update = function (f, dt) { const r = up(f, dt); if (f.net && N.role === 'client' && N.mslWarn) f.rwrLaunch = true; return r; };
+    const dd = W.EW.dropDecoys.bind(W.EW);
+    W.EW.dropDecoys = function (f, owner, kind, quiet) { const r = dd(f, owner, kind, quiet); if (f.net && N.role === 'client' && N.inFlight && owner === f.plane && r && r.length) N.send({ t: 'cm', kind }); return r; };
   }
   // explosions this player causes are shown on the others' screens too
   {

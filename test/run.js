@@ -9,7 +9,7 @@ ipcMain.handle('wos-save', (e, k, t) => { mem[k] = t; return true; }); ipcMain.h
 let WIN = null; require('../src/netmain.js')(ipcMain, () => WIN);
 if (process.env.UD) app.setPath('userData', process.env.UD);
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1400, height: 820, show: false, webPreferences: { preload: path.join(__dirname, '../src/preload.js'), contextIsolation: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ width: +process.env.WW || 1400, height: +process.env.WH || 820, show: false, webPreferences: { preload: path.join(__dirname, '../src/preload.js'), contextIsolation: true, backgroundThrottling: false } });
   WIN = win;
   win.webContents.on('console-message', (e, level, msg, line, src) => { if (level >= 2 || /error|Error/.test(msg)) console.log('[console]', level, msg, src ? src.split('/').pop() + ':' + line : ''); });
   win.webContents.on('render-process-gone', (e, d) => console.log('RENDER GONE', d));
@@ -19,6 +19,7 @@ app.whenReady().then(async () => {
   const ctx = { win, sleep,
     js: async code => { try { return await win.webContents.executeJavaScript(code); } catch (e) { console.log('JS ERR', e.message); return null; } },
     shot: async name => { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(outDir, name + '.png'), img.toPNG()); console.log('shot', name); } };
+  for (let i = 0; i < 400; i++) { if (await ctx.js('!!(window.WOS && WOS.modelsDone)')) break; await sleep(1000); }
   try { await steps(ctx); } catch (e) { console.log('STEP ERR', e); }
   app.quit();
 });

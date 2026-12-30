@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('wosAPI', {
   netJoin: addr => ipcRenderer.invoke('wos-net-join', addr),
   netSend: (m, to, skip) => ipcRenderer.send('wos-net-send', m, to, skip),
   netStop: () => ipcRenderer.invoke('wos-net-stop'),
+  netUpnp: () => ipcRenderer.invoke('wos-net-upnp'),
+  netRelay: (addr, role, room) => ipcRenderer.invoke('wos-net-relay', addr, role, room),
   onNet: cb => ipcRenderer.on('wos-net', (e, d) => cb(d)),
   achievement: id => ipcRenderer.invoke('wos-ach', id),
   steam: () => ipcRenderer.invoke('wos-steam'),

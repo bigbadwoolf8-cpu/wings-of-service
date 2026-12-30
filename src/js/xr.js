@@ -46,9 +46,12 @@
       const hc = document.getElementById('hud');
       const tex = new T.CanvasTexture(hc); tex.colorSpace = T.SRGBColorSpace;
       const asp = hc.width / Math.max(1, hc.height);
-      const panel = new T.Mesh(new T.PlaneGeometry(1.15 * asp, 1.15), new T.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-      panel.position.set(0, -0.05, -1.5); panel.renderOrder = 999; panel.frustumCulled = false; dolly.add(panel);
-      f.vr = { session, dolly, panel, tex, parent0, tone: r.toneMapping, toneExp: r.toneMappingExposure, camMode: f.camMode };
+      const panel = new T.Mesh(new T.PlaneGeometry(0.9 * asp, 0.9), new T.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      panel.position.set(0, -0.08, -1.35); panel.renderOrder = 999; panel.frustumCulled = false; dolly.add(panel);
+      f.vr = { session, dolly, panel, tex, parent0, tone: r.toneMapping, toneExp: r.toneMappingExposure, camMode: f.camMode, fog0: f.world.scene.fog };
+      // the screen's post-processing (aerial haze, colour grade, bloom) does not run in the headset:
+      // distance fog in the sky's colour stands in for the haze
+      f.world.scene.fog = new T.FogExp2(0xb7c7d6, 1 / 30000);
       f.camMode = 1;
       r.xr.enabled = true; r.xr.setReferenceSpaceType('local');
       r.toneMapping = T.ACESFilmicToneMapping;
@@ -65,7 +68,7 @@
       r.setAnimationLoop(null); r.xr.enabled = false; r.toneMapping = v.tone; r.toneMappingExposure = v.toneExp;
       v.dolly.remove(v.panel); v.panel.geometry.dispose(); v.panel.material.dispose(); v.tex.dispose();
       if (v.parent0) v.parent0.add(f.camera); else v.dolly.remove(f.camera);
-      f.world.scene.remove(v.dolly);
+      f.world.scene.remove(v.dolly); f.world.scene.fog = v.fog0 || null;
       f.camMode = v.camMode;
       if (f.running) requestAnimationFrame(f.loop);
       try { v.session.end(); } catch (e) { /* already ended */ }
@@ -81,6 +84,17 @@
       const exp = W.ATM && W.ATM.U && W.ATM.U.uInvExp ? 1 / Math.max(1e-3, W.ATM.U.uInvExp.value) : 1;
       r.toneMappingExposure = exp;
       v.tex.needsUpdate = true;
+      // haze colour and thickness follow the sun and the weather
+      const fog = f.world.scene.fog;
+      if (fog && fog.isFogExp2) {
+        const sy = W.ATM && W.ATM.U && W.ATM.U.uSunDir ? W.ATM.U.uSunDir.value.y : 0.5, night = W.ATM && W.ATM.U && W.ATM.U.uNight && W.ATM.U.uNight.value > 0.5;
+        const day = new T.Color(0xb7c7d6), dusk = new T.Color(0xd9a27a), dark = new T.Color(0x141c28);
+        const c = night ? dark : sy < 0.15 ? dusk.lerp(day, Math.max(0, sy / 0.15)) : day;
+        fog.color.copy(c);
+        const wx = (f.world.atm && f.world.atm.weather) || 'clear';
+        fog.density = 1 / ({ fog: 2500, storm: 7000, rain: 10000, hazy: 16000, humid: 18000, cloudy: 22000 }[wx] || 32000);
+        r.setClearColor(c);
+      }
       r.setRenderTarget(null);
       r.render(f.world.scene, cam);
     }

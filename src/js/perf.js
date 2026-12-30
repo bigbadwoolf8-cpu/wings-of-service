@@ -45,4 +45,24 @@
     // a replay or a reset puts every model back to full detail
     restore(f) { (f.ais || []).forEach(a => a.model && setFar(a.model, false)); if (f.world && f.world.parked) f.world.parked.forEach(m => setFar(m, false)); }
   };
+  // a sortie started while aircraft are still loading in the background waits for them
+  {
+    const tryWrap = () => {
+      const C = W.Flight; if (!C) { setTimeout(tryWrap, 200); return; }
+      if (C.prototype._waitWrap) return; C.prototype._waitWrap = true;
+      const st = C.prototype.start;
+      C.prototype.start = function (opts) {
+        if (W.modelsDone !== false) return st.call(this, opts);
+        let el = document.getElementById('modelwait');
+        if (!el) { el = document.createElement('div'); el.id = 'modelwait'; el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(8,14,22,0.85);color:#f3f7f8;font:16px "Barlow Semi Condensed",Arial'; document.body.appendChild(el); }
+        const tick = () => {
+          if (W.modelsDone !== false) { el.remove(); st.call(this, opts); return; }
+          const p = W.modelsProgress; el.textContent = 'Finishing loading aircraft' + (p ? ' (' + p[0] + ' of ' + p[1] + ')' : '') + '…';
+          setTimeout(tick, 250);
+        };
+        tick();
+      };
+    };
+    tryWrap();
+  }
 })();

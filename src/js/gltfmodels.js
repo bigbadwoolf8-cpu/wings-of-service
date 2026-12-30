@@ -795,9 +795,11 @@
     return out;
   }
 
-  W.loadModels = async function (onProgress) {
+  // the model files that carry these aircraft
+  W.modelKeysFor = ids => { const set = new Set(ids); return Object.keys(CFG).filter(k => CFG[k].ids.some(id => set.has(id))); };
+  W.loadModels = async function (onProgress, only) {
     if (!window.wosAPI || !window.wosAPI.model || !T.GLTFLoader) return;
-    const loader = new T.GLTFLoader(), keys = Object.keys(CFG);
+    const loader = new T.GLTFLoader(), keys = only || Object.keys(CFG);
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i]; if (TPL[k]) continue;
       try {

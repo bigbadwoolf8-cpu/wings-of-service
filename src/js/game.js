@@ -442,13 +442,14 @@
       this.camera.updateMatrixWorld();
       const S = this.settings, q = S.quality, O = this.post.opts, P = this.plane;
       O.clouds = !S.laptop && (S.volClouds === 'on' || (S.volClouds !== 'off' && q === 'high')); O.cloudSteps = q === 'high' ? 56 : 40;
-      O.bloom = q !== 'low' && S.bloom !== false; O.motionBlur = q !== 'low' && S.motionBlur !== false; O.fog = S.fog !== false;
+      O.bloom = q !== 'low' && S.bloom !== false; O.motionBlur = q !== 'low' && S.motionBlur !== false && !this.photo; O.fog = S.fog !== false;
       const dg = this.app.degrade || 0; this.degrade = dg;
       if (dg >= 1) O.clouds = false; if (dg >= 3) O.motionBlur = false; if (dg >= 5) O.bloom = false;
       let motion = 0;
-      if (P && !P.onGround && this.camMode !== 2) { const agl = P.pos.y - this.world.groundHeight(P.pos.x, P.pos.z); motion = W.clamp((P.V - 110) / 260, 0, 1) * (0.6 + 0.4 * (1 - W.clamp(agl / 600, 0, 1))) * 0.9; }
+      if (P && !P.onGround && this.camMode !== 2 && !this.photo && !(this.replay && this.replay.paused)) { const agl = P.pos.y - this.world.groundHeight(P.pos.x, P.pos.z); motion = W.clamp((P.V - 110) / 260, 0, 1) * (0.6 + 0.4 * (1 - W.clamp(agl / 600, 0, 1))) * 0.9; }
       const now = performance.now(); this._gfxDt = this._gfxLast ? (now - this._gfxLast) / 1000 : 1 / 60; this._gfxLast = now;
       if (W.GFX) W.GFX.beforeRender(this);
+      if (this.photo && this.post.cut) this.post.cut();
       O.nvg = !!this.nvg;
       this.post.render(this.world.scene, this.camera, this.world.atm, (this.app.degrade || 0) >= 2 || S.laptop ? 'off' : (S.godRays || 'low'), this.world, motion);
       if (W.Realism) W.Realism.renderTGP(this);

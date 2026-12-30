@@ -1,0 +1,21 @@
+module.exports = async ({ js, sleep, shot }) => {
+  const r = async (n, c) => { const v = await js(`(async()=>{ try { ${c} } catch(e) { return 'ERR '+e.message+' '+(e.stack||'').split('\\n').slice(1,4).join(' | '); } })()`); console.log('T', n, v); return v; };
+  const st = `const P=f.plane; const agl=P.pos.y-P.gearH-f.world.groundHeight(P.pos.x,P.pos.z); return 'agl '+agl.toFixed(1)+' V '+P.V.toFixed(1)+' vy '+P.vel.y.toFixed(2)+' pitch '+P.pitchDeg().toFixed(1)+' roll '+P.rollDeg().toFixed(1)+' ground '+P.onGround+' crashed '+P.crashed+' '+P.crashReason+' thr '+P.throttle.toFixed(2);`;
+  const run = (secs, inp) => `{ const _i=${inp}; for(let i=0;i<${secs}*15;i++){ if(_i.throttle!==null) f.plane.throttle=_i.throttle; f.frame(1/15, _i, true); } }`;
+  await r('start', `const W=WOS, f=W.app.flight, N=W.NATIONS.US, a=W.AC.AH64E; Object.assign(W.app.settings,{quality:'low'}); W.app.ui.hide();
+    const m=W.makeMission('strike',a,2); m.start='runway';
+    f.start({ac:a, insignia:N.insignia, mission:m, nation:N, branch:N.branches.airforce, env:{tod:'noon',weather:'clear'}, onEnd:()=>{}}); f.running=false; ${run(2, '{pitch:0,roll:0,yaw:0,throttle:0,throttleDelta:0}')} ${st}`);
+  await r('lift', `const f=WOS.app.flight; ${run(8, '{pitch:0,roll:0,yaw:0,throttle:0.75,throttleDelta:0}')} ${st}`);
+  await r('hover', `const f=WOS.app.flight; ${run(6, '{pitch:0,roll:0,yaw:0,throttle:0.5,throttleDelta:0}')} ${st}`);
+  await r('forward', `const f=WOS.app.flight; ${run(25, '{pitch:-1,roll:0,yaw:0,throttle:0.55,throttleDelta:0}')} ${st}`);
+  await r('turn', `const f=WOS.app.flight; const h0=f.plane.heading(); ${run(8, '{pitch:-0.3,roll:0.6,yaw:0,throttle:0.5,throttleDelta:0}')} return 'dhdg '+(f.plane.heading()-h0).toFixed(0)+' | '+(()=>{${st}})();`);
+  await r('slow', `const f=WOS.app.flight; ${run(14, '{pitch:0.4,roll:0,yaw:0,throttle:0.5,throttleDelta:0}')} ${st}`);
+  await js(`(()=>{ const f=WOS.app.flight; f.camMode=0; f.snapCamera&&f.snapCamera(); f.frame(0.016,{pitch:0,roll:0,yaw:0,throttle:0.62,throttleDelta:0}); return 1; })()`); await sleep(1500); await shot('heli_chase');
+  await js(`(()=>{ const f=WOS.app.flight; f.camMode=1; f.snapCamera&&f.snapCamera(); f.frame(0.016,{pitch:0,roll:0,yaw:0,throttle:0.62,throttleDelta:0}); f.frame(0.016,{pitch:0,roll:0,yaw:0,throttle:0.62,throttleDelta:0}); return 1; })()`); await sleep(1500); await shot('heli_pit');
+  await r('land', `const f=WOS.app.flight; let td=null; f.plane.events.length=0; for(let i=0;i<60*15;i++){ const P=f.plane; const agl=P.pos.y-P.gearH-f.world.groundHeight(P.pos.x,P.pos.z); const fw=new THREE.Vector3(Math.sin(P.heading()*Math.PI/180),0,-Math.cos(P.heading()*Math.PI/180)); const u=P.vel.dot(fw); P.throttle=agl>30?0.3:0.42; f.frame(1/15,{pitch:Math.max(-0.4,Math.min(0.4,u*0.04)),roll:0,yaw:0,throttle:null,throttleDelta:0},true); if(P.onGround||P.crashed) break; } ${st}`);
+  await r('noop', 'return 1');
+  await r('air', `const W=WOS, f=W.app.flight; f.stop(null); const N=W.NATIONS.RU, a=W.AC.KA52; const m=W.makeMission('interdict',a,2); m.start='air'; m.startOpts={x:0,z:0,alt:800,hdg:0};
+    f.start({ac:a, insignia:N.insignia, mission:m, nation:N, branch:N.branches.airforce, env:{tod:'noon',weather:'clear'}, onEnd:()=>{}}); f.running=false; ${run(10, '{pitch:0,roll:0,yaw:0,throttle:null,throttleDelta:0}')} ${st}`);
+  await js(`(()=>{ const f=WOS.app.flight; f.camMode=0; f.snapCamera&&f.snapCamera(); f.frame(0.016,{pitch:0,roll:0,yaw:0,throttle:null,throttleDelta:0}); return 1; })()`); await sleep(1500); await shot('heli_ka52');
+  await r('missions', `const W=WOS; return ['AH64E','KA52','UH60M','MI17'].map(id=>id+':'+W.missionsForAircraft(W.AC[id]).join('/')).join(' ');`);
+};

@@ -50,3 +50,15 @@ In Steamworks, under Steam Cloud, Auto-Cloud: root `WinAppDataRoaming`, subdirec
 ## Updates outside Steam
 
 The game checks the newest GitHub release of `bigbadwoolf8-cpu/wings-of-service` at start. A release needs a tag such as `v4.0.1` and an asset whose name matches `Setup*.exe`. The game offers to download and run it. The repository must be public for the check to work without a token. Steam builds can switch it off in Settings, Gameplay, or ship with `updates` set to `off`.
+## Store assets
+
+The `steam` folder holds everything for the store page:
+
+- `steam/STORE.md`: short description, the "About this game" text, system requirements and tags.
+- `steam/achievements/`: an icon for every achievement above, at 256 px and at 64 px in colour and greyed out (for the locked state).
+- `steam/screenshots/`: in-game shots at 1920×1080 taken in photo mode, with the HUD hidden.
+- `steam/capsules/`: header, small, main and vertical capsules and the library hero.
+
+## Internet play
+
+The game connects players directly. The host's router has to forward TCP port 47812, and the game asks it to by UPnP when "Open to friends on the internet" is ticked. Where that fails, `server/relay.js` is a small relay that any machine with a public address can run (`node relay.js`, TCP 47813). It is installed with the game in `resources\server`.
