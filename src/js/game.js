@@ -78,7 +78,7 @@
     resize() {
       const w = window.innerWidth, h = window.innerHeight;
       this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-      const q = this.settings && this.settings.quality, k = this.renderScale || 1;
+      const q = this.settings && this.settings.quality, k = (this.renderScale || 1) * (this.settings && this.settings.laptop ? 0.72 : 1);
       this.post.setSize(Math.max(320, Math.round(w * k)), Math.max(180, Math.round(h * k)), q === 'low' ? 0 : q === 'high' ? 4 : 2);
     }
     // Resolution scale: fixed from the settings, or adapted to hold the frame rate ("auto")
@@ -93,6 +93,11 @@
       if (avg > 1 / 44 && k > 0.5) k = Math.max(0.5, k - 0.1);
       else if (avg < 1 / 57 && k < 1) k = Math.min(1, k + 0.05);
       if (k !== this.renderScale) { this.renderScale = k; this.resize(); }
+      // still slow at the lowest resolution: switch off the heaviest effects one at a time
+      // (volumetric clouds, god rays, motion blur and reflections, shadows, bloom); kept for the session
+      const A = this.app;
+      if (k <= 0.5 && avg > 1 / 36) { P.slow = (P.slow || 0) + 1; if (P.slow >= 2 && (A.degrade || 0) < 5) { A.degrade = (A.degrade || 0) + 1; P.slow = 0; this.hud.message('Graphics lowered to hold the frame rate (' + ['', 'clouds', 'god rays', 'reflections', 'shadows', 'bloom'][A.degrade] + ' off)', W.HUDCOL.CYAN, 3); if (A.degrade >= 4) this.renderer.shadowMap.enabled = false; } }
+      else P.slow = 0;
     }
 
     // opts: { ac, insignia, mission (def), params, branch, nation, onEnd }
@@ -102,12 +107,21 @@
       this.camera.fov = S.fov || 65; this.camera.updateProjectionMatrix();
       W.audio.init(); W.audio.setVolume(S.volume); W.audio.voiceOn = S.voice;
       const env = W.sortieEnvironment(opts, S);
+      // season from the setting or the career calendar
+      { const st = this.app.state, inCareer = st && !opts.free && !opts.dev; this.season = W.seasonFor(S, inCareer ? (st.date || Date.now()) : Date.now()); W.SEASON = this.season; }
       const night = !!(opts.mission.night || (opts.params && opts.params.night)) || env.tod === 'night';
-      const shadows = S.quality !== 'low';
+      const shadows = S.quality !== 'low' && (this.app.degrade || 0) < 4;
       this.renderer.shadowMap.enabled = shadows; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
       this.envInfo = env;
+      // weather that changes during the sortie (only when the weather was left to chance)
+      this.frontPlan = null;
+      { const wxSet = (opts.env && opts.env.weather && opts.env.weather !== 'auto' && opts.env.weather !== 'random') || (S.weather && S.weather !== 'auto');
+        const next = { clear: ['cloudy', 'hazy'], hazy: ['cloudy', 'fog'], humid: ['rain', 'fog'], cloudy: ['rain', 'clear'], rain: ['storm', 'cloudy'], storm: ['rain'], fog: ['hazy', 'clear'] }[env.weather];
+        if (!wxSet && next && Math.random() < 0.45) { let to = next[Math.floor(Math.random() * next.length)]; if (to === 'fog' && night) to = 'cloudy'; this.frontPlan = { to, delay: 240 + Math.random() * 480, dur: 180 + Math.random() * 120 }; } }
       if (this.world) { this.world.dispose(); this.world = null; }
       this.world = new W.World(this.renderer, { night, quality: S.quality, hours: env.hours, weather: env.weather, timeFlow: 1 });
+      if (this.frontPlan) this.world.startFront(this.frontPlan.to, this.frontPlan.delay, this.frontPlan.dur);
+      if (W.Forces) W.Forces.reset(); this.rec = null; this.replay = null; this.photo = null; this.hudHidden = false; if (W.Replay) W.Replay.hookWorld(this);
       this.resize();
       if (opts.mission.carrier && opts.branch.carrier) this.world.addCarrier(opts.branch.carrier);
       if (opts.mission.fclp) this.world.addFCLPBox();
@@ -123,7 +137,8 @@
         const st = this.app.state, nm = (st && (st.callsign || st.name)) || 'pilot';
         let hsh = 7; for (let i = 0; i < nm.length; i++) hsh = (hsh * 31 + nm.charCodeAt(i)) % 9973;
         const nation = opts.nation, navy = !!(nation && nation.branches && opts.branch === nation.branches.navy) || !!(opts.mission && opts.mission.carrier);
-        W.Livery.next = { slot: 10 + hsh % 90, navy, seed: (hsh % 100) / 37 };
+        W.Livery.next = Object.assign({ slot: 10 + hsh % 90, navy, seed: (hsh % 100) / 37 }, W.paintFor ? W.paintFor() : {});
+        if (W.Livery.next.slot === undefined) W.Livery.next.slot = 10 + hsh % 90; if (W.Livery.next.seed === undefined) W.Livery.next.seed = (hsh % 100) / 37;
       }
       const model = W.buildAircraft(Object.assign({}, opts.ac, { aam: lo.srm + lo.mrm, bombs: lo.bombs }), opts.insignia);
       if (W.Livery) W.Livery.next = null;
@@ -190,7 +205,7 @@
         const cat = C.cats ? C.cats[0] : null;
         if (cat) { const p = C.world(cat.x, 0, cat.z); P.pos.set(p.x, C.deckH + P.gearH, p.z); P.cat = null; P.holdBrake = true; }
         P.setAttitude(0, 0, 0); P.onGround = true; P.vel.copy(C.vel()); P.flaps = 0.5; P.gear = true; P.throttle = 0.6;
-        this.catReady = true;
+        this.catReady = true; if (W.CarrierOps) W.CarrierOps.begin(this);
       } else if (kind === 'deckRun' && C) {
         const p = C.world(-C.cfg.beam * 0.12, 0, C.cfg.length * (C.cfg.type === 'stovl' ? 0.32 : 0.2));
         P.pos.set(p.x, C.deckH + P.gearH, p.z); P.setAttitude(0, 0, 0); P.onGround = true; P.vel.copy(C.vel());
@@ -224,6 +239,7 @@
       const look = this.app.input.look || { yaw: 0, pitch: 0 };
       const lq = this._lq = this._lq || new T.Quaternion(), le = this._le = this._le || new T.Euler(0, 0, 0, 'YXZ');
       le.set(look.pitch, look.yaw, 0, 'YXZ'); lq.setFromEuler(le);
+      if (W.XR) W.XR.applyHead(lq, this);
       const pit = inCockpit && ud.cockpit && ud.eye && S.cockpitView !== false;
       const gen = inCockpit && !pit && S.cockpitView !== false && W.setGenericCockpit;
       if (!gen && ud.genPit && ud.genPit.visible) W.setGenericCockpit(P.model, P.ac, false);
@@ -249,7 +265,7 @@
           // free look (leaning a little towards the side it looks at), small shake from g and buffet
           P.model.updateMatrixWorld(true);
           const head = this._head = this._head || new T.Vector3();
-          head.copy(eye); head.x += -Math.sin(look.yaw) * 0.12; head.y += Math.max(0, -look.pitch) * -0.05 + Math.abs(Math.sin(look.yaw)) * 0.03; head.z += (1 - Math.cos(look.yaw)) * 0.1;
+          head.copy(eye); if (W.XR) head.add(W.XR.pos); head.x += -Math.sin(look.yaw) * 0.12; head.y += Math.max(0, -look.pitch) * -0.05 + Math.abs(Math.sin(look.yaw)) * 0.03; head.z += (1 - Math.cos(look.yaw)) * 0.1;
           cam.position.copy(head).applyMatrix4(P.model.matrixWorld);
           PIT.uEye.value.copy(cam.position);
           const sh = Math.min(0.02, Math.abs((P.gLoad || 1) - 1) * 0.0015 + (P.buffet || 0) * 0.01 + (this.cloudShake || 0) * 0.02);
@@ -330,7 +346,7 @@
 
     loop(now) {
       if (!this.running) return;
-      requestAnimationFrame(this.loop);
+      if (!this.vr) requestAnimationFrame(this.loop);
       // a missed frame is simulated in full (up to 0.1 s) and the step is smoothed so uneven frame
       // pacing does not make the motion judder
       const raw = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = now;
@@ -343,6 +359,8 @@
     }
     // One simulation + render frame. `forced` lets tests inject input without the keyboard.
     frame(dt, forced, noRender) {
+      if (this.photo && !noRender) { W.Replay.photoFrame(this, dt); return; }
+      if (this.replay && !noRender) { W.Replay.frame(this, dt); return; }
       let inp = forced || this.app.input.poll(dt);
       if (!forced && this.app.input.action('pause') && !this.ended) { this.togglePause(); }
       if (this.paused) { if (!noRender) this.draw(); return; }
@@ -374,9 +392,18 @@
       if (this.guide && !this.ended) this.guide.update(this.ctx, gdt);
       if (!this.ended) this.cmdr.update(gdt);
       if (!this.ended || !this.plane.crashed) W.Combat.update(this, gdt);
+      if (W.DamageFX) W.DamageFX.update(this, gdt);
+      if (W.Forces) W.Forces.update(this, gdt);
+      if (W.Achv) W.Achv.update(this, gdt);
+      if (W.Net && this.net) W.Net.update(this, gdt);
+      if (W.Perf && !noRender) W.Perf.update(this, gdt);
+      if (W.Replay) W.Replay.record(this, gdt);
+      if (W.CarrierOps && this.world.carrier) W.CarrierOps.update(this, gdt);
+      { const F = this.world.front; if (F && !F.told && F.t > -45) { F.told = true; const msg = { rain: 'Weather: rain moving in from the west', storm: 'Weather: thunderstorms building, expect turbulence', fog: 'Weather: fog forming in the valleys, the field may go below minimums', cloudy: 'Weather: cloud thickening', clear: 'Weather: clearing from the west', hazy: 'Weather: haze thickening' }[F.to]; if (msg) { this.hud.message(msg, W.HUDCOL.CYAN, 5); if (this.cmdr && this.cmdr.say) this.cmdr.say('wx', msg.replace('Weather: ', 'Weather update: '), 3, 1); } } }
       if (this.atc && !this.ended) this.atc.update(gdt);
       if (this.plane.crashed && !this.ended) {
         this.world.explosion(this.plane.pos.clone(), 2); W.audio.boom(); this.app.input.rumble(1, 900);
+        if (W.DamageFX) W.DamageFX.wreck(this.world, this.plane.pos, 1);
         this.plane.model.visible = false;
         this.ctx.fail('Crash: ' + this.plane.crashReason, true);
       }
@@ -411,16 +438,19 @@
     }
 
     draw() {
+      if (this.vr && W.XR) { W.XR.render(this); return; }
       this.camera.updateMatrixWorld();
       const S = this.settings, q = S.quality, O = this.post.opts, P = this.plane;
-      O.clouds = S.volClouds === 'on' || (S.volClouds !== 'off' && q === 'high'); O.cloudSteps = q === 'high' ? 56 : 40;
+      O.clouds = !S.laptop && (S.volClouds === 'on' || (S.volClouds !== 'off' && q === 'high')); O.cloudSteps = q === 'high' ? 56 : 40;
       O.bloom = q !== 'low' && S.bloom !== false; O.motionBlur = q !== 'low' && S.motionBlur !== false; O.fog = S.fog !== false;
+      const dg = this.app.degrade || 0; this.degrade = dg;
+      if (dg >= 1) O.clouds = false; if (dg >= 3) O.motionBlur = false; if (dg >= 5) O.bloom = false;
       let motion = 0;
       if (P && !P.onGround && this.camMode !== 2) { const agl = P.pos.y - this.world.groundHeight(P.pos.x, P.pos.z); motion = W.clamp((P.V - 110) / 260, 0, 1) * (0.6 + 0.4 * (1 - W.clamp(agl / 600, 0, 1))) * 0.9; }
       const now = performance.now(); this._gfxDt = this._gfxLast ? (now - this._gfxLast) / 1000 : 1 / 60; this._gfxLast = now;
       if (W.GFX) W.GFX.beforeRender(this);
       O.nvg = !!this.nvg;
-      this.post.render(this.world.scene, this.camera, this.world.atm, S.godRays || 'low', this.world, motion);
+      this.post.render(this.world.scene, this.camera, this.world.atm, (this.app.degrade || 0) >= 2 || S.laptop ? 'off' : (S.godRays || 'low'), this.world, motion);
       if (W.Realism) W.Realism.renderTGP(this);
     }
     playerTarget() {
@@ -484,7 +514,8 @@
       }
       if (I.action('target')) this.cycleTarget();
       if (I.action('launch')) {
-        if (this.catReady && P.onGround) {
+        if (this.catReady && P.onGround && W.CarrierOps) W.CarrierOps.salute(this);
+        else if (this.catReady && P.onGround) {
           if (P.throttle < 0.95) this.hud.message('Run the engines up to full power before the launch salute', W.HUDCOL.AMBER, 3);
           else { this.catReady = false; P.launchCat(P.ac.vs * 1.25 + 8); W.audio.thump(); this.app.input.rumble(1, 1800); this.ctx.say('Shooter: launch!'); }
         } else if (this.deckRunReady && P.onGround) { this.deckRunReady = false; P.holdBrake = false; this.ctx.say('Released. Ski jump ahead.'); }
@@ -566,7 +597,7 @@
     }
     onHit(t, kind, owner, at) {
       if (t.isPlayer) {
-        if (!this.ctx.simulatedWeapons) W.Damage.hit(this, kind);
+        if (!this.ctx.simulatedWeapons) { W.Damage.hit(this, kind); if (W.DamageFX) W.DamageFX.hit(this, t, kind, at || this.plane.pos); }
         if (this.ctx.onPlayerHit) this.ctx.onPlayerHit(kind, owner);
         if (!this.ctx.simulatedWeapons) { this.cmdr.say('hit', kind === 'gun' ? 'You are taking hits! Break, break!' : 'You are hit!', 6, 3); W.app.input.rumble && W.app.input.rumble(0.8, 250); }
         if (this.plane.health <= 0 && !this.ctx.simulatedWeapons) { this.plane.crash('Shot down'); }
@@ -583,17 +614,20 @@
         try { W.fracture(this.world, t.model || t.mesh); } catch (e) { console.error(e); }
         if (t.model) t.model.visible = false; if (t.mesh) t.mesh.visible = false;
         if (t.marker) t.marker.hidden = true;
+        if (W.DamageFX) W.DamageFX.kill(this, t);
         if (t.friendly) { if (this.ctx.onWingmanLost) this.ctx.onWingmanLost(t); return; }
         if (owner === this.plane) this.metrics.kills++;
         if (owner && owner.isWingman) { owner.kills = (owner.kills || 0) + 1; this.ctx.say(pickW(['Splash one for ' + owner.callsign + '!', owner.callsign + ', target destroyed.', owner.callsign + ', good hits.']), true, 'wing'); }
         if (this.ctx.onKill) this.ctx.onKill(t, kind, owner);
-      } else if (Math.random() < 0.3) this.world.puff(at, 0x555555, 2, 1);
+      } else { if (Math.random() < 0.3) this.world.puff(at, 0x555555, 2, 1); if (W.DamageFX && !t.ground) W.DamageFX.hit(this, t, kind, at); }
     }
 
     processEvents() {
       const P = this.plane, M = this.metrics;
       while (P.events.length) {
         const e = P.events.shift();
+        if (e.type === 'trap' && W.CarrierOps) W.CarrierOps.trapped(this, e.info);
+        if (e.type === 'trap' && W.Achv) W.Achv.trapped(this, e.info);
         if (e.type === 'touchdown') {
           const td = e.info;
           if (td.sink > (P.ac.hook ? 6.5 : 3.2)) { M.quirks.hardLand++; this.hud.message('Hard landing: ' + td.sink.toFixed(1) + ' m/s sink', W.HUDCOL.AMBER, 3); }
@@ -681,6 +715,7 @@
       if (this.ended) return;
       this.ended = true; this.endAt = performance.now(); this.endShown = false;
       this.result = this.computeResult(passedFlag, reason);
+      if (W.Achv) try { W.Achv.sortie(this, this.result); } catch (e) { console.error(e); }
     }
     showEnd() { this.app.input.release(); this.app.ui.flightEnd(this.result, () => this.stop(this.result)); }
     abort() {
@@ -689,6 +724,7 @@
       this.stop(r);
     }
     stop(result) {
+      if (W.Replay) { if (this.photo) W.Replay.photoOff(this); W.Replay.stop(this); } this.rec = null;
       if (this.atc) { this.atc.dispose(); this.atc = null; }
       W.Combat.stop(this); W.GFX.stop(this); if (W.Realism) W.Realism.stop(this); { const fr = document.getElementById('frost'); if (fr) fr.style.opacity = 0; } if (this.ctx && this.ctx.battle) this.ctx.battle.dispose();
       { const el = document.getElementById('cloudfog'); if (el) el.style.opacity = 0; }

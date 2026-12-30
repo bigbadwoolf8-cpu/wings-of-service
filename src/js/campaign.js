@@ -57,7 +57,7 @@
   };
   W.defaultLoadoutId = function (ac, kind) {
     const L = W.loadoutsFor(ac, kind); if (!L.length) return null;
-    const want = kind === 'cap' ? 'a2a' : kind === 'sead' ? 'sead' : (kind === 'strike' || kind === 'strikeNight' || kind === 'deep') ? (L.find(l => l.id === 'strike') ? 'strike' : 'full') : L[0].id;
+    const want = kind === 'cap' ? 'a2a' : kind === 'sead' ? 'sead' : (kind === 'strike' || kind === 'strikeNight' || kind === 'deep' || kind === 'interdict' || kind === 'antiship') ? (L.find(l => l.id === 'strike') ? 'strike' : 'full') : L[0].id;
     return (L.find(l => l.id === want) || L[0]).id;
   };
   W.buildLoadout = function (ac, kind, id, tanks) {
@@ -186,7 +186,7 @@
   W.MISSION_GEN.deep = function (ac, lvl) {
     const C = W.Campaign.scale();
     const bomber = ac.role === 'bomber' || ac.role === 'stealth';
-    const dist = bomber ? 75000 : 58000;
+    const dist = (bomber ? 75000 : 58000) * (W.Campaign.depth ? W.Campaign.depth() : 1);
     // route laid out relative to the home base: targets inland to the north and away from the sea
     const dir = new T.Vector3(-SX(0.55), 0, -0.83).normalize(), side = new T.Vector3(-dir.z, 0, dir.x);
     const at = (k, s) => dir.clone().multiplyScalar(dist * k).addScaledVector(side, s || 0);

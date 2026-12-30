@@ -21,7 +21,21 @@
     cloudy: { name: 'Broken cloud', mie: 1.8, hm: 1300, humidity: 0.75, clouds: 0.85 },
     rain: { name: 'Rain', mie: 2.4, hm: 1400, humidity: 1.0, clouds: 0.95, rain: 1 },
     storm: { name: 'Thunderstorm', mie: 2.8, hm: 1500, humidity: 1.0, clouds: 1.0, rain: 1.4, lightning: true },
+    fog: { name: 'Fog', mie: 3.2, hm: 700, humidity: 1.0, clouds: 0.6 },
   };
+  // Seasons: winter snow, the March and November thaw, autumn colour. 'calendar' follows the career's
+  // date (or today's date outside a career)
+  W.seasonFor = function (S, date) {
+    const mode = (S && S.season) || 'calendar';
+    if (mode === 'winter') return { winter: 1, autumn: 0, name: 'Winter' };
+    if (mode === 'summer') return { winter: 0, autumn: 0, name: 'Summer' };
+    const d = date ? new Date(date) : new Date(), m = d.getMonth(), day = d.getDate() / 31;
+    const winter = [1, 1, 0.5 - day * 0.4, 0, 0, 0, 0, 0, 0, 0, 0.15 + day * 0.4, 1][m];
+    const autumn = [0, 0, 0, 0, 0, 0, 0, 0.2 * day, 0.6 + 0.4 * day, 1, 0.6, 0][m];
+    const name = winter >= 0.9 ? 'Winter' : winter > 0 ? (m < 6 ? 'Thaw' : 'First snow') : autumn > 0.3 ? 'Autumn' : m < 5 ? 'Spring' : 'Summer';
+    return { winter, autumn, name };
+  };
+  W.SEASON = { winter: 1, autumn: 0 };
   W.TIMES = { dawn: 6.4, morning: 9, noon: 12.5, afternoon: 15.5, dusk: 18.1, night: 22.5 };
 
   const U = {
@@ -30,6 +44,7 @@
     uSkyIrr: { value: new T.Vector3(1, 1, 1) }, uGroundIrr: { value: new T.Vector3(0.3, 0.3, 0.3) }, uHorizon: { value: new T.Vector3(1, 1, 1) }, uZenith: { value: new T.Vector3(0.3, 0.5, 1) },
     uTime: { value: 0 }, uNight: { value: 0 }, uInvExp: { value: 1 }, uMoonDir: { value: new T.Vector3(0, 1, 0) }, uRealSunDir: { value: new T.Vector3(0, 1, 0) }, uHumidity: { value: 0.5 },
   };
+  W.ATMU = U;
 
   // ---------------- transmittance LUT (optical depth toward a light) ----------------
   function buildLUT(hm) {
@@ -232,7 +247,7 @@ vec3 skyRadiance(vec3 camPos, vec3 dir, float disks) {
       this.updateSun(true);
     }
     setTime(hours) { this.hours = ((hours % 24) + 24) % 24; this.updateSun(true); this.dirty = true; }
-    setWeather(key) { this.weatherKey = key; this.weather = W.WEATHER[key] || W.WEATHER.clear; this.applyWeather(); this.dirty = true; }
+    setWeather(key) { this.weatherKey = key; this.weather = W.WEATHER[key] || W.WEATHER.clear; this.wxBlend = null; this.applyWeather(); this.dirty = true; }
     applyWeather() {
       U.uMie.value = this.weather.mie; U.uHM.value = this.weather.hm; U.uHumidity.value = this.weather.humidity;
       buildLUT(this.weather.hm);

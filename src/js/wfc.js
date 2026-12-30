@@ -393,7 +393,7 @@ void main() {
   class Towns {
     constructor(scene, quality, world) {
       this.scene = scene; this.world = world;
-      this.radius = quality === 'low' ? 6000 : quality === 'high' ? 12000 : 9000;
+      this.radius = quality === 'low' ? (W.app && W.app.settings && W.app.settings.laptop ? 4000 : 6000) : quality === 'high' ? 12000 : 9000;
       this.built = new Map();
       const ba = baseArea(), sol = solve(ba);
       if (sol) { this.base = buildArea(ba, sol); scene.add(this.base); this.baseEntry = { x: ba.x0 + (ba.entry.i + 0.5) * TS, z: ba.z0 + (ba.entry.j + 1.5) * TS }; }

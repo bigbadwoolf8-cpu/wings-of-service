@@ -41,7 +41,7 @@ void main() {
   const P_F = `
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform vec3 uSunE; uniform vec3 uSkyIrr; uniform float uAdd;
+uniform vec3 uSunE; uniform vec3 uSkyIrr; uniform float uAdd; uniform float uInvExp;
 varying vec4 vCol; varying float vAge; varying float vSeed; varying float vType; varying float vNear;
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -54,7 +54,8 @@ void main() {
   if (uAdd > 0.5) {
     // fire and sparks: hot white core cooling to orange and red
     float heat = (1.0 - vAge) * (1.0 - r * 0.7);
-    vec3 c = mix(vec3(1.0, 0.25, 0.04), vec3(1.0, 0.85, 0.55), heat) * vCol.rgb * vCol.a * (2.0 + 10.0 * heat);
+    // display units (scaled by 1/exposure) so a fireball reads as fire, not a white disc, at any exposure
+    vec3 c = mix(vec3(1.0, 0.3, 0.06), vec3(1.0, 0.78, 0.45), heat) * vCol.rgb * vCol.a * (0.35 + 1.1 * heat) * uInvExp;
     gl_FragColor = vec4(c * a, 1.0);
   } else {
     // smoke and dust: lit by the sun and the sky, thinning as it spreads
@@ -72,7 +73,7 @@ void main() {
         g.setAttribute('position', new T.BufferAttribute(new Float32Array(max * 3), 3));
         g.setAttribute('aStart', A(4)); g.setAttribute('aVel', A(4)); g.setAttribute('aParam', A(4)); g.setAttribute('aCol', A(4));
         g.boundingSphere = new T.Sphere(new T.Vector3(), 1e9);
-        const m = new T.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uAdd: { value: add ? 1 : 0 }, uSunE: W.ATM.U.uSunE, uSkyIrr: W.ATM.U.uSkyIrr }, vertexShader: P_V, fragmentShader: P_F, transparent: true, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending });
+        const m = new T.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uAdd: { value: add ? 1 : 0 }, uInvExp: W.ATM.U.uInvExp, uSunE: W.ATM.U.uSunE, uSkyIrr: W.ATM.U.uSkyIrr }, vertexShader: P_V, fragmentShader: P_F, transparent: true, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending });
         const pts = new T.Points(g, m); pts.frustumCulled = false; pts.renderOrder = add ? 7 : 6;
         scene.add(pts);
         return { g, m, pts, head: 0, lo: max, hi: -1 };
@@ -116,7 +117,7 @@ void main() {
   W.World.prototype.explosion = function (pos, size) {
     const P = parts(this); size = size || 1;
     // fireball
-    for (let i = 0; i < 26; i++) { _v.set(rnd(-1, 1), rnd(-0.4, 1.2), rnd(-1, 1)).normalize().multiplyScalar(rnd(6, 26) * size); P.emit(1, pos, _v, 8 * size, 26 * size, rnd(0.5, 1.1), 0xffffff, 1); }
+    for (let i = 0; i < 26; i++) { _v.set(rnd(-1, 1), rnd(-0.4, 1.2), rnd(-1, 1)).normalize().multiplyScalar(rnd(6, 26) * size); P.emit(1, pos, _v, 8 * size, 24 * size, rnd(0.5, 1.1), 0xffffff, 0.5); }
     // sparks and burning debris arcing out
     for (let i = 0; i < 40; i++) { _v.set(rnd(-1, 1), rnd(0.2, 1.4), rnd(-1, 1)).normalize().multiplyScalar(rnd(25, 70) * size); P.emit(2, pos, _v, 1.6, 0.6, rnd(0.8, 2.2), 0xffd9a0, 1); }
     // embers
@@ -128,7 +129,7 @@ void main() {
     const pool = this.flashPool || (this.flashPool = []);
     let fl = pool.find(l => l.userData.t <= 0);
     if (!fl && pool.length < 4) { fl = new T.PointLight(0xffa860, 0, 400, 2); fl.userData.t = 0; this.scene.add(fl); pool.push(fl); }
-    if (fl) { fl.position.copy(pos).y += 6; fl.userData.t = 0.35; fl.userData.i = 40000 * size; fl.distance = 400 * size; }
+    if (fl) { fl.position.copy(pos).y += 6; fl.userData.t = 0.35; fl.userData.i = 5000 * size; fl.distance = 400 * size; }
   };
   function flashes(world, dt) { (world.flashPool || []).forEach(l => { const u = l.userData; if (u.t > 0) { u.t -= dt; l.intensity = u.i * Math.max(0, u.t / 0.35); } else l.intensity = 0; }); }
 
@@ -502,7 +503,7 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
     const L = C.cfg.length * 0.45, B = C.cfg.beam * 0.45, p = C.pos;
     const f = W.waveAt(world, p.x, p.z - L, t), a = W.waveAt(world, p.x, p.z + L, t), l = W.waveAt(world, p.x - B, p.z, t), r = W.waveAt(world, p.x + B, p.z, t);
     const swell = 0.4 + seaWaves(world).rough * 1.6; // long ocean swell the short waves ride on
-    const sw = Math.sin(t * 0.55) * swell * 0.6, sp = Math.sin(t * 0.37 + 1) * 0.004 * swell, sr = Math.sin(t * 0.29 + 2) * 0.007 * swell;
+    const sw = Math.sin(t * 0.55) * swell * 0.6, sp = Math.sin(t * 0.37 + 1) * 0.006 * swell, sr = Math.sin(t * 0.29 + 2) * 0.01 * swell;
     const heave = (f.h + a.h + l.h + r.h) * 0.25 * 0.5 + sw;
     const pitch = Math.atan2(f.h - a.h, 2 * L) * 0.5 + sp, roll = Math.atan2(l.h - r.h, 2 * B) * 0.5 + sr;
     C.heave = heave; C.pitch = pitch; C.roll = roll;
@@ -525,7 +526,7 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
   const reflCam = new T.PerspectiveCamera();
   function reflection(f) {
     const R = f.renderer, cam = f.camera, w = f.world, sh = w.terrain.shared;
-    const want = f.settings.quality === 'high' && f.settings.reflections !== false && cam.position.y < 3500 && cam.position.y > 0;
+    const want = f.settings.quality === 'high' && (f.degrade || 0) < 3 && f.settings.reflections !== false && cam.position.y < 3500 && cam.position.y > 0;
     if (!want) { sh.uReflOn.value = 0; return; }
     // only when there is sea near the camera or ahead
     f._reflT = (f._reflT || 0) + 1;
@@ -575,10 +576,10 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
         cullTrees(w);
         if (f.ais) { occlusion(f, cam); lodUpdate(f, cam); }
         // rain: drops everywhere below the cloud base in rain and storms
-        const wx = W.WEATHER[w.atm.weatherKey] || {};
+        const wx = w.atm.weather || W.WEATHER[w.atm.weatherKey] || {};
         if (f.rain) { const rel = new T.Vector3(0, -9, 0).sub(f.plane ? f.plane.vel : new T.Vector3()); f.rain.update(dt, rel, wx.rain && cam.y < 4200 ? Math.min(1, wx.rain) : 0); }
         w.terrain.shared.uWet.value += (((wx.rain ? 1 : 0) - w.terrain.shared.uWet.value) * dt * 0.05);
-        w.terrain.shared.uWinter.value = f.settings.season === 'summer' ? 0 : 1; if (W.TreeLib && W.TreeLib.uFrost) W.TreeLib.uFrost.value = w.terrain.shared.uWinter.value; if (W.FX) W.FX.winter = f.settings.season !== 'summer';
+        { const SN = f.season || W.SEASON; w.terrain.shared.uWinter.value = SN.winter; if (w.terrain.shared.uAutumn) w.terrain.shared.uAutumn.value = SN.autumn; if (W.TreeLib && W.TreeLib.uFrost) W.TreeLib.uFrost.value = SN.winter; if (W.FX) W.FX.winter = SN.winter > 0.4; }
         if (f.ended === false || f.ended === undefined || true) {
           // fractal lightning when the storm flashes
           if (wx.lightning && (f.flash || 0) > 0.8 && !this.lt) this.lt = bolt(w, cam);

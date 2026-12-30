@@ -18,6 +18,7 @@
       return { x: (v.x + 1) / 2 * this.c.width, y: (1 - v.y) / 2 * this.c.height, behind, on: !behind && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
     }
     draw(g, dt) {
+      if (g.hudHidden) { this.x.clearRect(0, 0, this.c.width, this.c.height); return; }
       const x = this.x, w = this.c.width, h = this.c.height, P = g.plane, cam = g.camera, S = g.settings;
       x.clearRect(0, 0, w, h);
       if (!P) return;

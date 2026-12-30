@@ -153,11 +153,11 @@ float treeDither() { vec2 p = floor(gl_FragCoord.xy); return fract(52.9829189 * 
       }
       // winter: snow lying on the upward faces of the branches
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        { float upF = ${nearSide ? '0.0' : '0.32'};
+        { float upF = ${nearSide ? '0.0' : '0.1'};
           #ifndef FLAT_SHADED
-          ${nearSide ? 'upF = smoothstep(0.2, 0.85, dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))) * 0.8;' : ''}
+          ${nearSide ? 'upF = smoothstep(0.45, 0.95, dot(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))) * 0.45;' : ''}
           #endif
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.9), uFrost * upF); }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.75, 0.79), uFrost * upF); }`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFrost;\n' + FADE_GLSL)
         .replace('void main() {', `void main() {
         { float f = clamp((vTreeD - (uNear - uBand)) / uBand, 0.0, 1.0); float d = treeDither();
@@ -191,7 +191,7 @@ float treeDither() { vec2 p = floor(gl_FragCoord.xy); return fract(52.9829189 * 
       // modelled trees are drawn out to rMax, nearest first, until the triangle budget is spent;
       // the far cards take over wherever the modelled ones stop
       this.rMax = quality === 'high' ? 420 : quality === 'low' ? 160 : 280;
-      this.budget = quality === 'high' ? 1.8e6 : quality === 'low' ? 0.35e6 : 0.8e6;
+      this.budget = quality === 'high' ? 1.8e6 : quality === 'low' ? (W.app && W.app.settings && W.app.settings.laptop ? 0.18e6 : 0.35e6) : 0.8e6;
       L.uNear.value = this.rMax; this.target = this.rMax;
       this.shadows = quality === 'high';
       this.tris = L.protos.map(p => p.parts.reduce((s, { geo }) => s + (geo.index ? geo.index.count : geo.attributes.position.count) / 3, 0));

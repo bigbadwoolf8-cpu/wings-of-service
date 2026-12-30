@@ -307,15 +307,100 @@
     return { out, ser };
   }
 
+  // ---------------- the pilot's own paint: squadron badge, nose art, shark mouth, commander markings ----------------
+  const CS = 1024, CRECT = { badge: [0, 0, 512, 512], crest: [512, 0, 512, 512], art: [0, 512, 1024, 256], shark: [0, 768, 512, 256], gold: [512, 768, 256, 256] };
+  const crectUV = r => [r[0] / CS, 1 - (r[1] + r[3]) / CS, r[2] / CS, r[3] / CS];
+  const SYMBOLS = {
+    bolt(x, c) { x.fillStyle = c; x.beginPath(); [[290, 90], [170, 280], [250, 280], [200, 430], [350, 220], [265, 220], [320, 90]].forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill(); },
+    star(x, c) { star(x, 256, 262, 150, 60, 5, 0, c); },
+    arrow(x, c) { x.fillStyle = c; x.beginPath(); [[256, 90], [370, 250], [295, 250], [295, 420], [217, 420], [217, 250], [142, 250]].forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill(); },
+    wings(x, c) { x.fillStyle = c; [-1, 1].forEach(sd => { for (let i = 0; i < 4; i++) { x.beginPath(); x.ellipse(256 + sd * (70 + i * 30), 250 - i * 8, 85 - i * 12, 18, sd * (0.25 + i * 0.08), 0, P * 2); x.fill(); } }); disc(x, 256, 255, 42, c); },
+    comet(x, c) { x.fillStyle = c; x.beginPath(); x.moveTo(330, 170); x.quadraticCurveTo(150, 260, 120, 420); x.quadraticCurveTo(210, 300, 360, 220); x.closePath(); x.fill(); disc(x, 340, 190, 52, c); },
+    swords(x, c) { x.strokeStyle = c; x.lineWidth = 26; x.lineCap = 'round'; [[150, 140, 360, 380], [360, 140, 150, 380]].forEach(l => { x.beginPath(); x.moveTo(l[0], l[1]); x.lineTo(l[2], l[3]); x.stroke(); }); x.lineWidth = 18; [[180, 330, 260, 300], [330, 330, 250, 300]].forEach(l => { x.beginPath(); x.moveTo(l[0], l[1]); x.lineTo(l[2], l[3]); x.stroke(); }); },
+    peak(x, c) { x.fillStyle = c; x.beginPath(); x.moveTo(110, 380); x.lineTo(220, 170); x.lineTo(270, 250); x.lineTo(320, 200); x.lineTo(410, 380); x.closePath(); x.fill(); },
+    wave(x, c) { x.strokeStyle = c; x.lineWidth = 30; x.lineCap = 'round'; for (let k = 0; k < 3; k++) { x.beginPath(); for (let i = 0; i <= 40; i++) { const px = 120 + i * 7, py = 200 + k * 70 + Math.sin(i * 0.42) * 22; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); } }
+  };
+  W.PAINT_SYMBOLS = Object.keys(SYMBOLS);
+  W.PAINT_SHAPES = ['shield', 'disc', 'diamond', 'pennant'];
+  function badge(x, b) {
+    const c1 = b.c1 || '#1B2A4A', c2 = b.c2 || '#D4AF37';
+    x.save(); x.beginPath();
+    if (b.shape === 'disc') x.arc(256, 256, 230, 0, P * 2);
+    else if (b.shape === 'diamond') { x.moveTo(256, 20); x.lineTo(490, 256); x.lineTo(256, 492); x.lineTo(22, 256); x.closePath(); }
+    else if (b.shape === 'pennant') { x.moveTo(40, 40); x.lineTo(472, 40); x.lineTo(472, 330); x.lineTo(256, 490); x.lineTo(40, 330); x.closePath(); }
+    else { x.moveTo(60, 40); x.lineTo(452, 40); x.lineTo(452, 250); x.quadraticCurveTo(452, 420, 256, 492); x.quadraticCurveTo(60, 420, 60, 250); x.closePath(); }
+    x.fillStyle = c2; x.fill(); x.clip();
+    x.translate(256, 256); x.scale(0.9, 0.9); x.translate(-256, -256);
+    x.beginPath();
+    if (b.shape === 'disc') x.arc(256, 256, 230, 0, P * 2);
+    else if (b.shape === 'diamond') { x.moveTo(256, 20); x.lineTo(490, 256); x.lineTo(256, 492); x.lineTo(22, 256); x.closePath(); }
+    else if (b.shape === 'pennant') { x.moveTo(40, 40); x.lineTo(472, 40); x.lineTo(472, 330); x.lineTo(256, 490); x.lineTo(40, 330); x.closePath(); }
+    else { x.moveTo(60, 40); x.lineTo(452, 40); x.lineTo(452, 250); x.quadraticCurveTo(452, 420, 256, 492); x.quadraticCurveTo(60, 420, 60, 250); x.closePath(); }
+    x.fillStyle = c1; x.fill();
+    (SYMBOLS[b.symbol] || SYMBOLS.bolt)(x, c2);
+    x.restore();
+  }
+  W.drawBadge = function (canvas, b) { const x = canvas.getContext('2d'); x.clearRect(0, 0, canvas.width, canvas.height); x.save(); x.scale(canvas.width / 512, canvas.height / 512); badge(x, b); x.restore(); };
+  function customAtlas(k, paint) {
+    const c = document.createElement('canvas'); c.width = c.height = CS; const x = c.getContext('2d');
+    if (paint.badge && paint.showBadge !== false) { x.save(); badge(x, paint.badge); x.restore(); }
+    // commander's crest: a shield in the national colours carrying the roundel, in a gold wreath
+    const L = LIV[k] || {}, fl = L.flag || ['#333', '#999', '#ddd'];
+    x.save(); x.translate(512, 0);
+    laurel(x, 256, 270, 230, '#D4AF37');
+    x.beginPath(); x.moveTo(120, 70); x.lineTo(392, 70); x.lineTo(392, 250); x.quadraticCurveTo(392, 400, 256, 460); x.quadraticCurveTo(120, 400, 120, 250); x.closePath();
+    x.fillStyle = fl[0]; x.fill(); x.lineWidth = 12; x.strokeStyle = '#D4AF37'; x.stroke();
+    x.save(); x.clip(); x.fillStyle = fl[1]; x.fillRect(256, 70, 140, 400); x.restore();
+    roundel(x, k, 256, 240, 92);
+    x.restore();
+    if (paint.art) {
+      x.save(); x.font = 'italic 700 150px "Barlow Semi Condensed", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const w = Math.min(1, 980 / Math.max(1, x.measureText(paint.art).width)); x.translate(512, 640); x.scale(w, 1);
+      x.lineWidth = 14; x.strokeStyle = '#1a1a1a'; x.strokeText(paint.art, 0, 0); x.fillStyle = paint.artColor || '#f0f0f0'; x.fillText(paint.art, 0, 0); x.restore();
+    }
+    // shark mouth: red mouth, white teeth, an eye above
+    x.save(); x.translate(0, 768);
+    x.fillStyle = '#b3141b'; x.beginPath(); x.moveTo(20, 100); x.quadraticCurveTo(250, 250, 500, 60); x.quadraticCurveTo(250, 140, 20, 100); x.fill();
+    x.fillStyle = '#f4f4f4'; for (let i = 0; i < 12; i++) { const t = i / 11, px = 40 + t * 440, py = 100 + Math.sin(t * P) * 52 - t * 30; x.beginPath(); x.moveTo(px - 14, py - 8); x.lineTo(px + 14, py - 8); x.lineTo(px, py + 18); x.closePath(); x.fill(); }
+    x.fillStyle = '#ffffff'; x.beginPath(); x.ellipse(420, 40, 34, 22, 0, 0, P * 2); x.fill(); disc(x, 430, 40, 14, '#111');
+    x.restore();
+    x.fillStyle = '#D4AF37'; x.fillRect(512, 768, 256, 256);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  W.paintFor = function () {
+    const S = W.app && W.app.settings, p = S && S.paint; if (!p) return {};
+    const o = { paint: p }; if (p.slot !== undefined && p.slot !== '' && p.slot !== null) o.slot = +p.slot; if (p.seed !== undefined && p.seed !== null) o.seed = p.seed / 20; return o;
+  };
+  function paintMarkings(meta, k, paint, out) {
+    const liv = meta.liv; if (!liv || !paint) return;
+    const nose = liv.station(0.18) || liv.station(0.22), tip = liv.station(0.07) || liv.station(0.1);
+    const fighter = meta.length < 26;
+    [1, -1].forEach(s => {
+      if (nose) {
+        const h = liv.side(s, nose, 0.12);
+        if (h && Math.abs(h.p.x) < liv.span * 0.25) {
+          const sz = Math.min(1.2, Math.max(0.35, nose.h * 0.42));
+          if (paint.commander && s < 0) out.push({ cell: 'crest', custom: true, c: h.p, d: new T.Vector3(s, 0, 0), u: new T.Vector3(0, 1, 0), size: sz * 1.1, aspect: 1 });
+          else if (paint.badge && paint.showBadge !== false) out.push({ cell: 'badge', custom: true, c: h.p, d: new T.Vector3(s, 0, 0), u: new T.Vector3(0, 1, 0), size: sz, aspect: 1 });
+        }
+        const a = paint.art && s < 0 ? liv.side(s, liv.station(0.12) || nose, -0.12) : null;
+        if (a && Math.abs(a.p.x) < liv.span * 0.25) out.push({ cell: 'art', custom: true, c: a.p, d: new T.Vector3(s, 0, 0), u: new T.Vector3(0, 1, 0), size: Math.min(3.2, nose.h * 1.6), aspect: 0.25 });
+      }
+      if (paint.shark && tip && fighter) { const h = liv.side(s, tip, -0.18); if (h) out.push({ cell: 'shark', custom: true, c: h.p, d: new T.Vector3(s, 0, 0), u: new T.Vector3(0, 1, 0), size: Math.min(3.4, tip.h * 2.2), aspect: 0.5, flip: s < 0 }); }
+    });
+    // commander: a gold band across the top of each fin
+    if (paint.commander) liv.fins.forEach(({ f }) => { if (!f) return; const b = f.band(0.9, 1.0); if (!b) return; const h = f.at(0.95, 0.5, b); if (h) out.push({ cell: 'gold', custom: true, c: h.p, d: h.n, u: null, size: (b.z1 - b.z0) * 1.05, aspect: (f.H * 0.08) / Math.max(0.1, (b.z1 - b.z0) * 1.05), depth: 0.12 }); });
+  }
+
   // ---------------- shader ----------------
-  const ND = 14;
+  const ND = 22;
   const GLSL_V = `
 attribute vec3 acPos; attribute vec4 acNrm; varying vec3 vAc; varying vec4 vAcN;`;
   const GLSL_F = `
-uniform sampler2D tLvAtlas; uniform int uLvPat; uniform vec3 uLvCol[4]; uniform vec3 uLvUnder; uniform float uLvSeed, uLvLen, uLvHalfSpan, uLvBaseLum, uLvHardU;
+uniform sampler2D tLvAtlas; uniform sampler2D tLvCustom; uniform float uLvDT[${ND}]; uniform int uLvPat; uniform vec3 uLvCol[4]; uniform vec3 uLvUnder; uniform float uLvSeed, uLvLen, uLvHalfSpan, uLvBaseLum, uLvHardU;
 uniform vec4 uLvTip; uniform vec4 uLvNoz[4]; uniform vec4 uLvEye;
 uniform vec4 uLvDC[${ND}]; uniform vec4 uLvDD[${ND}]; uniform vec4 uLvDU[${ND}]; uniform vec4 uLvDR[${ND}];
-uniform vec4 uLvSC[2]; uniform vec4 uLvSD[2]; uniform vec4 uLvSU[2]; uniform float uLvSer[8]; uniform float uLvSerRow; uniform vec3 uLvTxt[2];
+uniform vec4 uLvSC[2]; uniform vec4 uLvSD[2]; uniform vec4 uLvSU[2]; uniform float uLvSer[8]; uniform float uLvSerRow; uniform vec3 uLvTxt[2]; uniform vec4 uLvHit[12];
 varying vec3 vAc; varying vec4 vAcN;
 float lvH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float lvN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -371,7 +456,7 @@ vec3 lvCamo(vec3 P, vec3 N) {
         vec3 U = uLvDU[i].xyz, R = cross(U, D);
         float x = dot(rel, R) / C.w + 0.5, y = dot(rel, U) / (C.w * uLvDU[i].w) + 0.5;
         if (x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0) continue;
-        vec4 r = uLvDR[i]; vec4 t = texture2D(tLvAtlas, vec2(r.x + x * r.z, r.y + y * r.w));
+        vec4 r = uLvDR[i]; vec2 duv = vec2(r.x + x * r.z, r.y + y * r.w); vec4 t = uLvDT[i] > 0.5 ? texture2D(tLvCustom, duv) : texture2D(tLvAtlas, duv);
         col = mix(col, t.rgb, t.a);
       }
       for (int k = 0; k < 2; k++) {
@@ -384,6 +469,15 @@ vec3 lvCamo(vec3 P, vec3 N) {
         float gx = mod(g, ${GPR}.0), gy = floor(g / ${GPR}.0) + uLvSerRow * 2.0;
         vec2 uv = vec2((gx + lx) * ${GW}.0 / ${AS}.0, 1.0 - (${GY}.0 + (gy + 1.0 - y) * ${GH}.0) / ${AS}.0);
         float ta = texture2D(tLvAtlas, uv).a; vec3 tc = dot(base, vec3(0.299, 0.587, 0.114)) > 0.16 ? uLvTxt[0] : uLvTxt[1]; col = mix(col, tc, ta);
+      }
+      // battle damage: soot around each hit, torn skin and holes near its centre
+      for (int k = 0; k < 12; k++) {
+        vec4 H = uLvHit[k]; if (H.w <= 0.0) continue;
+        float d = distance(P, H.xyz) / H.w; if (d > 1.0) continue;
+        float n = lvN(P * 9.0 + H.xyz), soot = smoothstep(1.0, 0.25, d + (n - 0.5) * 0.5);
+        col *= mix(1.0, 0.12, soot * 0.9);
+        if (d < 0.55 && lvN(P * 26.0 + H.yzx) > 0.72) col = vec3(0.015);
+        if (d < 0.3 && lvN(P * 4.0) > 0.5) col = mix(col, vec3(0.32, 0.31, 0.3), 0.6); // bare metal
       }
       diffuseColor.rgb = col * detail;
     }
@@ -422,7 +516,7 @@ vec3 lvCamo(vec3 P, vec3 N) {
       uLvNoz: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 0)) },
       uLvDC: { value: [] }, uLvDD: { value: [] }, uLvDU: { value: [] }, uLvDR: { value: [] },
       uLvSC: { value: [new T.Vector4(0, 0, 0, 0), new T.Vector4(0, 0, 0, 0)] }, uLvSD: { value: [new T.Vector4(), new T.Vector4()] }, uLvSU: { value: [new T.Vector4(), new T.Vector4()] },
-      uLvSer: { value: new Array(8).fill(-1) }, uLvTxt: { value: [new T.Color(low ? '#2a2f33' : '#14181c'), new T.Color(low ? '#8d959b' : '#eef1f3')] }, uLvSerRow: { value: low && L.low ? 1 : 0 }
+      uLvSer: { value: new Array(8).fill(-1) }, tLvCustom: { value: null }, uLvDT: { value: new Array(ND).fill(0) }, uLvHit: { value: Array.from({ length: 12 }, () => new T.Vector4(0, 0, 0, 0)) }, uLvTxt: { value: [new T.Color(low ? '#2a2f33' : '#14181c'), new T.Color(low ? '#8d959b' : '#eef1f3')] }, uLvSerRow: { value: low && L.low ? 1 : 0 }
     };
     if (L.tips && !low) { const c = lin(L.tips); U.uLvTip.value.set(c.r, c.g, c.b, 1); }
     if (meta.eye && !/(B52|C5|C17|KC|A400|VOYAGER|E3|IL76|AN124|TU95|TU160|B1|P8|E6|E7|C130)/.test(ac.id)) U.uLvEye.value.set(meta.eye.x, meta.eye.y, meta.eye.z, 0.9);
@@ -430,12 +524,15 @@ vec3 lvCamo(vec3 P, vec3 N) {
     nz.slice(0, 4).forEach((n, i) => { if (Array.isArray(n)) U.uLvNoz.value[i].set(n[0], n[1], n[2], n[3] || 0.4); });
     // decals
     const dec = nk === 'agg' ? { out: [], ser: [] } : placeMarkings(meta, nk, navy);
+    if (o.paint && nk !== 'agg') { paintMarkings(meta, nk, o.paint, dec.out); U.tLvCustom.value = customAtlas(nk, o.paint); }
     for (let i = 0; i < ND; i++) {
       const d = dec.out[i];
       if (!d) { U.uLvDC.value.push(new T.Vector4(0, 0, 0, 0)); U.uLvDD.value.push(new T.Vector4()); U.uLvDU.value.push(new T.Vector4()); U.uLvDR.value.push(new T.Vector4()); continue; }
       const D = d.d.clone().normalize();
       let Uv = d.u ? d.u.clone() : new T.Vector3(0, 1, 0); Uv.addScaledVector(D, -Uv.dot(D)); if (Uv.lengthSq() < 1e-4) Uv.set(0, 0, -1).addScaledVector(D, -D.z); Uv.normalize();
-      const r = rectUV(RECT[d.cell]);
+      const r = d.custom ? crectUV(CRECT[d.cell]) : rectUV(RECT[d.cell]);
+      if (d.flip) { r[0] += r[2]; r[2] = -r[2]; }
+      U.uLvDT.value[i] = d.custom ? 1 : 0;
       U.uLvDC.value.push(new T.Vector4(d.c.x, d.c.y, d.c.z, d.size)); U.uLvDD.value.push(new T.Vector4(D.x, D.y, D.z, d.depth || Math.max(0.25, d.size * 0.35)));
       U.uLvDU.value.push(new T.Vector4(Uv.x, Uv.y, Uv.z, d.aspect)); U.uLvDR.value.push(new T.Vector4(r[0], r[1], r[2], r[3]));
     }

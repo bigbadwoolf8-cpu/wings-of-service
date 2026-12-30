@@ -4,10 +4,10 @@
 (function () {
   const W = window.WOS, T = THREE;
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
-  const PAGES = ['RADAR', 'RWR', 'MAP', 'SMS', 'SYS'];
+  const PAGES = ['RADAR', 'RWR', 'MAP', 'SMS', 'SYS', 'FUEL', 'ENG', 'TGP'];
   // MFD rectangles on the 1024 x 512 panel texture, per cockpit kind
   const RECTS = { jet: [[40, 120, 260, 230], [382, 140, 260, 250], [724, 120, 260, 230]], heavy: [[60, 110, 190, 190], [270, 110, 190, 190], [560, 110, 190, 190], [770, 110, 190, 190]], trainer: [] };
-  const START = { jet: [0, 2, 4], heavy: [2, 0, 4, 3], trainer: [] };
+  const START = { jet: [0, 2, 5], heavy: [2, 5, 6, 4], trainer: [] };
   // switch rows: [label, action, x, y] in panel-mesh coordinates
   const SW = {
     jet: { y: -0.15, xs: [-0.34, -0.24, -0.14, 0.14, 0.24, 0.34] },
@@ -110,6 +110,102 @@
     }
   };
 
+  Object.assign(PAGE, {
+    FUEL(g, f, x, y, w, h) {
+      frame(g, x, y, w, h, 'FUEL');
+      const P = f.plane, kg = Math.round((P.ac.fuelKg || Math.max(800, (P.ac.mass || 15000) * 0.3)) * P.fuel), S = P.sys || {};
+      const burn = Math.max(1e-6, (P._fuelRate || 0)), endur = P.fuel / Math.max(1e-6, burn) / 60;
+      const bingo = P.fuel < 0.25;
+      g.fillStyle = bingo ? '#ffc04d' : '#3cff7a'; g.font = 'bold 22px monospace'; g.fillText(kg.toLocaleString('en-US') + ' KG', x + 12, y + 50);
+      g.font = '13px monospace'; g.fillStyle = '#3cff7a';
+      g.fillText('TOTAL ' + Math.round(P.fuel * 100) + '%', x + 12, y + 74);
+      g.fillText('ENDUR ' + (isFinite(endur) && endur < 600 ? Math.floor(endur / 60) + ':' + String(Math.floor(endur % 60)).padStart(2, '0') : '--:--'), x + 12, y + 94);
+      g.fillText('BINGO 25%' + (bingo ? '  RTB' : ''), x + 12, y + 114);
+      if (S.leak) { g.fillStyle = '#ff5050'; g.fillText('FUEL LEAK', x + 12, y + 134); }
+      // tank picture: fill level
+      const tx = x + w - 60, ty = y + 34, th = h - 50; g.strokeStyle = '#3cff7a'; g.strokeRect(tx, ty, 40, th);
+      g.fillStyle = bingo ? '#ffc04d' : '#1e7a3e'; g.fillRect(tx + 2, ty + th - th * P.fuel, 36, th * P.fuel);
+    },
+    ENG(g, f, x, y, w, h) {
+      frame(g, x, y, w, h, 'ENG');
+      const P = f.plane, S = P.sys || {}, n = S.engines || P.ac.engines || 1, sp = P.spool === undefined ? P.throttle : P.spool;
+      const cols = Math.min(4, n), cw = (w - 20) / cols;
+      for (let i = 0; i < cols; i++) {
+        const out = i < (S.engOut || 0), fire = S.fire && i === 0;
+        const rpm = out ? 0.12 : 0.62 + 0.4 * sp, egt = out ? 0.1 : 0.35 + 0.55 * sp + (fire ? 0.4 : 0);
+        const cx = x + 10 + cw * i + cw / 2, cy = y + 74, r = Math.min(cw * 0.38, 34);
+        [[rpm, 'RPM', cy], [egt, 'EGT', cy + r * 2 + 18]].forEach(([v, lab, yy]) => {
+          g.strokeStyle = '#1e7a3e'; g.beginPath(); g.arc(cx, yy, r, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
+          g.strokeStyle = v > 1 ? '#ff5050' : v > 0.92 ? '#ffc04d' : '#3cff7a'; g.lineWidth = 4; g.beginPath(); g.arc(cx, yy, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * Math.min(1.05, v))); g.stroke(); g.lineWidth = 2;
+          g.fillStyle = '#3cff7a'; g.textAlign = 'center'; g.font = '12px monospace'; g.fillText(lab + ' ' + Math.round(v * 100), cx, yy + 5); g.textAlign = 'left';
+        });
+        if (out || fire) { g.fillStyle = '#ff5050'; g.textAlign = 'center'; g.fillText(fire ? 'FIRE' : 'OUT', cx, y + h - 10); g.textAlign = 'left'; }
+      }
+      if (P.ac.ab && sp > 0.98 && P.throttle > 0.97) { g.fillStyle = '#ffc04d'; g.fillText('A/B', x + w - 40, y + 32); }
+    },
+    TGP(g, f, x, y, w, h) {
+      frame(g, x, y, w, h, 'TGP' + (f.lockTarget ? '  TRACK' : '  BORESIGHT'));
+      if (!P_HAS_TGP(f)) { g.fillText('NO POD', x + 12, y + 50); return; }
+      f.tgpMfdUntil = performance.now() + 450;
+      const R = W.Realism;
+      if (R && R.tgpPix) {
+        const id = this._id || (this._id = g.createImageData(192, 144)), src = R.tgpPix;
+        for (let row = 0; row < 144; row++) id.data.set(src.subarray((143 - row) * 192 * 4, (144 - row) * 192 * 4), row * 192 * 4);
+        const c = this._c || (this._c = document.createElement('canvas')); c.width = 192; c.height = 144; c.getContext('2d').putImageData(id, 0, 0);
+        const ww = w - 8, hh = Math.min(h - 24, ww * 0.75); g.drawImage(c, x + 4, y + 20, ww, hh);
+        g.strokeStyle = '#ffffff'; const cx = x + 4 + ww / 2, cy = y + 20 + hh / 2; g.strokeRect(cx - 10, cy - 10, 20, 20); g.beginPath(); g.moveTo(cx - 30, cy); g.lineTo(cx - 12, cy); g.moveTo(cx + 12, cy); g.lineTo(cx + 30, cy); g.stroke();
+        if (f.lockTarget) { g.fillStyle = '#ffffff'; g.fillText((f.lockTarget.pos.distanceTo(f.plane.pos) / 1852).toFixed(1) + ' NM', x + 8, y + h - 8); }
+      } else g.fillText('WARMING UP', x + 12, y + 50);
+    }
+  });
+  // ---------- live round instruments ----------
+  function liveGauge(g, x, y, r, label, v, txt) {
+    g.fillStyle = '#111'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#555'; g.lineWidth = r * 0.08; g.stroke();
+    g.strokeStyle = '#ddd'; g.lineWidth = Math.max(1, r * 0.03);
+    for (let i = 0; i < 12; i++) { const a = -Math.PI * 1.25 + i / 11 * Math.PI * 1.5; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.78); g.lineTo(x + Math.cos(a) * r * 0.92, y + Math.sin(a) * r * 0.92); g.stroke(); }
+    const a = -Math.PI * 1.25 + Math.max(0, Math.min(1, v)) * Math.PI * 1.5;
+    g.strokeStyle = '#f2f2f2'; g.lineWidth = r * 0.06; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r * 0.75, y + Math.sin(a) * r * 0.75); g.stroke();
+    g.fillStyle = '#bbb'; g.font = Math.round(r * 0.2) + 'px sans-serif'; g.textAlign = 'center'; g.fillText(label, x, y + r * 0.42);
+    if (txt) { g.fillStyle = '#e8e8e8'; g.font = Math.round(r * 0.24) + 'px monospace'; g.fillText(txt, x, y + r * 0.72); }
+    g.textAlign = 'left';
+  }
+  function liveADI(g, x, y, r, pitch, roll) {
+    g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.clip();
+    g.translate(x, y); g.rotate(-roll); const py = pitch * R2D * r * 0.03;
+    g.fillStyle = '#2d6fb0'; g.fillRect(-r * 2, -r * 2 + py, r * 4, r * 2); g.fillStyle = '#7a4a22'; g.fillRect(-r * 2, py, r * 4, r * 2);
+    g.strokeStyle = '#fff'; g.lineWidth = r * 0.035; g.beginPath(); g.moveTo(-r * 2, py); g.lineTo(r * 2, py); g.stroke();
+    for (let i = -3; i <= 3; i++) { if (!i) continue; const yy = py - i * 10 * r * 0.03; g.beginPath(); g.moveTo(-r * 0.22, yy); g.lineTo(r * 0.22, yy); g.stroke(); }
+    g.restore();
+    g.strokeStyle = '#f0c020'; g.lineWidth = r * 0.07; g.beginPath(); g.moveTo(x - r * 0.55, y); g.lineTo(x - r * 0.15, y); g.lineTo(x, y + r * 0.12); g.lineTo(x + r * 0.15, y); g.lineTo(x + r * 0.55, y); g.stroke();
+    g.strokeStyle = '#444'; g.lineWidth = r * 0.1; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+  }
+  function instruments(g, f, kind) {
+    const P = f.plane, kt = P.V * 1.944, ft = P.pos.y * 3.281, vs = P.vel.y * 196.85, sp = P.spool === undefined ? P.throttle : P.spool;
+    const pitch = Math.asin(Math.max(-1, Math.min(1, P.fwd.y))), roll = Math.atan2(P.right.y, P.up.y) * -1;
+    if (kind === 'trainer') {
+      liveADI(g, 512, 170, 95, pitch, roll);
+      liveGauge(g, 330, 170, 75, 'KIAS', kt / 350, Math.round(kt) + '');
+      liveGauge(g, 694, 170, 75, 'ALT', (ft % 10000) / 10000, Math.round(ft) + '');
+      liveGauge(g, 330, 365, 70, 'VSI', 0.5 + Math.max(-0.5, Math.min(0.5, vs / 8000)), (vs >= 0 ? '+' : '') + Math.round(vs / 100) * 100);
+      liveGauge(g, 694, 365, 70, P.ac.prop ? 'TRQ' : 'N1', sp, Math.round(sp * 100) + '%');
+      liveGauge(g, 512, 380, 78, 'HDG', (P.heading() % 360) / 360, String(Math.round(P.heading()) % 360).padStart(3, '0'));
+      liveGauge(g, 140, 140, 60, 'RPM', 0.6 + 0.4 * sp); liveGauge(g, 140, 300, 60, 'ITT', 0.35 + 0.55 * sp);
+      liveGauge(g, 884, 140, 60, 'FUEL', P.fuel, Math.round(P.fuel * 100) + '%'); liveGauge(g, 884, 300, 60, 'OIL', 0.5 + 0.1 * sp);
+    } else if (kind === 'jet') {
+      liveADI(g, 512, 455, 48, pitch, roll);
+      g.fillStyle = '#000'; g.fillRect(380, 30, 264, 80); g.fillStyle = '#3cff7a'; g.font = '22px monospace'; g.textAlign = 'left';
+      g.fillText(String(Math.round(kt)).padStart(4, ' ') + ' KT  ' + String(Math.round(ft)).padStart(6, ' '), 392, 66); g.font = '16px monospace'; g.fillText('HDG ' + String(Math.round(P.heading()) % 360).padStart(3, '0') + '   G ' + P.gLoad.toFixed(1), 392, 94);
+    } else if (kind === 'heavy') {
+      liveADI(g, 155, 410, 55, pitch, roll); liveADI(g, 865, 410, 55, pitch, roll);
+      const S = P.sys || {}, n = Math.min(4, S.engines || P.ac.engines || 2);
+      g.fillStyle = '#000'; g.fillRect(420, 330, 184, 140); g.fillStyle = '#3cff7a'; g.font = '16px monospace';
+      for (let i = 0; i < n; i++) { const out = i < (S.engOut || 0); g.fillStyle = out ? '#ff5050' : '#3cff7a'; g.fillText('N1 ' + (i + 1) + '  ' + (out ? ' OUT' : (60 + 40 * sp).toFixed(1)), 430, 352 + i * 22); }
+      g.fillStyle = '#3cff7a'; g.fillText('FF ' + ((P._fuelRate || 0) * 3600 * 100).toFixed(1) + ' %/H', 430, 352 + n * 22);
+    }
+  }
+  function P_HAS_TGP(f) { const r = f.plane.ac.role; return f.plane.ac.tgp !== false && /fighter|attack|strike|bomber|stealth|drone/.test(r); }
+
   // ---------- per-frame update and clicks ----------
   W.Pit = {
     current(f) { const ud = f.plane && f.plane.model.userData; return f.camMode === 1 && ud && ud.genPit && ud.genPit.visible ? ud.genPit.userData.pit : null; },
@@ -118,6 +214,7 @@
       pit.t -= dt; if (pit.t > 0) return; pit.t = 0.2;
       const g = pit.cv.getContext('2d');
       RECTS[pit.kind].forEach((r, i) => { try { PAGE[PAGES[pit.pages[i]]](g, f, r[0], r[1], r[2], r[3]); } catch (e) { /* page not drawable yet */ } });
+      try { instruments(g, f, pit.kind); } catch (e) { /* not ready */ }
       pit.live.needsUpdate = true;
       const P = f.plane, S = P.sys || {};
       pit.sw.forEach(m => {

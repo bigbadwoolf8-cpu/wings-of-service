@@ -73,6 +73,7 @@
       }
       Object.keys(r.quirks).forEach(k => { s.quirks[k] = (s.quirks[k] || 0) + r.quirks[k]; });
       s.sorties++; s.hours += r.flightTime / 3600;
+      s.date = (s.date || Date.now()) + (1 + Math.round(Math.random() * 2)) * 86400000; // the calendar moves on between sorties
     },
     // Apply a training sortie result. Returns { washout: bool, msg }
     trainingResult(s, exId, r) {

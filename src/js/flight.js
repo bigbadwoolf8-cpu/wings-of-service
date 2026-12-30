@@ -219,7 +219,7 @@
       // fuel burn
       const sp = this.spool === undefined ? this.throttle : this.spool;
       const burn = this.engRun ? this.fuelBurn * (0.25 + sp * 0.9 + (ac.ab && sp > 0.85 ? 2.5 : 0)) : 0;
-      this.fuel = Math.max(0, this.fuel - burn * dt * (env.fuelScale || 1));
+      this.fuel = Math.max(0, this.fuel - burn * dt * (env.fuelScale || 1)); this._fuelRate = burn * (env.fuelScale || 1);
 
       if (this.onGround) { this.groundStep(dt, inp, env, sigma, V, vsEff); return; }
       if (ac.stovl && this.nozzle > 0.9) { this.hoverStep(dt, inp, env); return; }

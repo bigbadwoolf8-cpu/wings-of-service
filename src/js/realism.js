@@ -457,7 +457,9 @@ void main() {
     // ---- targeting pod: a narrow camera on the designated target (or boresight), shown as a
     // grey-scale inset in the lower right
     renderTGP(f) {
-      if (!f.tgp) return;
+      // the pod also runs when a cockpit display shows its page (picture copied to that display)
+      const forMfd = !f.tgp && (f.tgpMfdUntil || 0) > performance.now();
+      if (!f.tgp && !forMfd) return;
       const R = f.renderer, P = f.plane;
       if (!this.tgpRT) {
         this.tgpRT = new T.WebGLRenderTarget(384, 288, { type: T.HalfFloatType });
@@ -484,6 +486,11 @@ void main() {
         this.tgpQuad.material.uniforms.uWhiteHot.value = f.world.atm && (f.world.atm.hours < 6.5 || f.world.atm.hours > 19) ? 1 : 0;
       }
       this.tgpQuad.material.uniforms.uT.value = performance.now() % 1000;
+      if (forMfd || (f.tgpMfdUntil || 0) > performance.now()) {
+        if (!this.tgpLDR) { this.tgpLDR = new T.WebGLRenderTarget(192, 144); this.tgpPix = new Uint8Array(192 * 144 * 4); }
+        if ((this.tgpN & 3) === 0) { const old = R.getRenderTarget(); R.setRenderTarget(this.tgpLDR); R.render(this.tgpScene, this.tgpOrtho); R.readRenderTargetPixels(this.tgpLDR, 0, 0, 192, 144, this.tgpPix); R.setRenderTarget(old); this.tgpPixT = performance.now(); }
+        if (forMfd) return;
+      }
       const sz = R.getSize(new T.Vector2()), wv = Math.round(sz.x * 0.24), hv = Math.round(wv * 0.75);
       const x0 = sz.x - wv - 24, y0 = 300;
       R.setScissorTest(true); R.setScissor(x0, y0, wv, hv); R.setViewport(x0, y0, wv, hv);

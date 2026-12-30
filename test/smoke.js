@@ -11,7 +11,7 @@ module.exports = async ({ js, sleep }) => {
         for(let i=0;i<60;i++){ f.frame(1/15, inp, true); if(f.ended) break; } } catch(x){ err=x.stack.split('\\n').slice(0,3).join(' | '); }
       if (err || f.plane.crashed || f.ended) out.push(nid+' '+bid+' '+(m.id||m.kind)+' '+ac.id+': '+(err||('crashed '+f.plane.crashReason+' ended '+f.ended)));
       try { f.stop(null); } catch(x){ out.push('STOP '+x.message); } };
-    for (const nid of Object.keys(W.NATIONS)) for (const bid of ['navy','airforce']) { const b=W.NATIONS[nid].branches[bid];
+    for (const nid of Object.keys(W.NATIONS)) for (const bid of ${process.env.BR ? "['" + process.env.BR + "']" : "['navy','airforce']"}) { const b=W.NATIONS[nid].branches[bid];
       for (const e of W.syllabusFor(b)) run(nid,bid,W.SYLLABUS.find(x=>x.id===e.id),W.AC[W.exerciseAircraft(e.id,b,W.NATIONS[nid])],true);
       for (const id of b.aircraft) { const ac=W.AC[id]; for (const k of new Set(W.missionsForAircraft(ac))) { const m=W.makeMission(k,ac,3); m.start=W.resolveStart(m,ac,b); const lid=W.defaultLoadoutId(ac,k); if(lid) m.loadout=W.buildLoadout(ac,k,lid,true); run(nid,bid,m,ac,false); } } }
     console.log('done-inner'); return (out.length?out.join('\\n'):'all ok')+' ('+n+' runs)';

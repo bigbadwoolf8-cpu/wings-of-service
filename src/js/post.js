@@ -320,13 +320,16 @@ void main() {
   }
   // fog and valley mist by time of day and weather
   function fogFor(atm, camY) {
+    // during a weather change the fog is blended between the two
+    if (atm && atm.wxBlend && !atm._fb) { const B = atm.wxBlend; atm._fb = true; const k0 = atm.weatherKey; atm.weatherKey = B.from; const a = fogFor(atm, camY); atm.weatherKey = B.to; const b = fogFor(atm, camY); atm.weatherKey = k0; atm._fb = false; return a.map((v, i) => v + (b[i] - v) * B.k); }
     const h = atm ? atm.hours : 12, wk = atm ? atm.weatherKey : 'clear';
     const hum = atm && atm.weather ? (atm.weather.humidity || 0.5) : 0.5;
     let rho = 0.000012 + hum * 0.00002, H = 900, mist = 0, top = 250;
     const morning = Math.max(0, 1 - Math.abs(h - 6.8) / 2.2);
     mist = morning * (0.0004 + hum * 0.0006);
     // winter valleys hold a thin mist all day
-    if (W.app && W.app.settings && W.app.settings.season !== 'summer' && !(atm && atm.night)) { mist = Math.max(mist, 0.00018 + hum * 0.00022); top = Math.max(top, 220); }
+    if ((W.SEASON ? W.SEASON.winter : 1) > 0.4 && !(atm && atm.night)) { mist = Math.max(mist, 0.00018 + hum * 0.00022); top = Math.max(top, 220); }
+    if (wk === 'fog') { rho = 0.00006; H = 700; mist = Math.max(mist, 0.0032); top = 320; }
     if (wk === 'rain') { rho = 0.00008; H = 1200; mist = Math.max(mist, 0.0003); top = 500; }
     if (wk === 'storm') { rho = 0.00013; H = 1400; mist = Math.max(mist, 0.0005); top = 700; }
     if (wk === 'hazy') { rho = 0.00005; H = 1100; }

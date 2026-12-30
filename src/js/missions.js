@@ -911,7 +911,7 @@
           const ang = Math.atan2(P.pos.y - C.deckH, dist) * 180 / Math.PI - C.landing.glide;
           ctx.ball = { dev: ang / 0.35, lineup: -f.lat / Math.max(30, dist) * 180 / Math.PI * 4, label: 'BALL' };
           if (dist < 1500) S.devs.push(Math.abs(ang / 0.35));
-          if (dist < 900 && Math.abs(ang) > 1.6 && !S.waved) { S.waved = true; ctx.say('Wave off, wave off!'); ctx.f.metrics.quirks.bolter++; }
+          
         } else { ctx.ball = null; S.waved = false; }
       } else ctx.ball = null;
       // stopped on deck after a trap or a vertical landing

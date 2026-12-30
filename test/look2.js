@@ -3,7 +3,7 @@ module.exports = async ({ js, sleep, shot }) => {
   const pre = process.env.PRE || 'L';
   const fly = async (name, o) => {
     console.log(name, await js(`(()=>{ const W=WOS, f=W.app.flight, N=W.NATIONS.US, ac=W.AC.${o.ac||'FA18E'}; W.app.ui.hide();
-      Object.assign(W.app.settings, {quality:'high', godRays:'low'});
+      Object.assign(W.app.settings, {quality:'medium', godRays:'low', season:'winter'});
       const m=W.makeMission('cap',ac,1); m.start='air'; m.startOpts={x:${o.x},z:${o.z},alt:${o.alt},hdg:${o.hdg}};
       f.start({ac, insignia:N.insignia, mission:m, nation:N, branch:N.branches.airforce, env:{tod:'morning',weather:'${o.wx||'clear'}'}, onEnd:()=>{}}); f.running=false;
       f.world.setTime(${o.h}); f.world.setWeather('${o.wx||'clear'}');

@@ -350,7 +350,24 @@ void main() {
     }
     get sunDir() { return W.ATM.U.uSunDir.value; }
     setTime(h) { this.atm.setTime(h); this.night = this.atm.night; }
-    setWeather(k) { this.atm.setWeather(k); this.weather = this.atm.weather; this.clouds.dispose(); this.clouds = new Clouds(this.scene, this.weather.clouds); }
+    setWeather(k) { this.front = null; if (this.clouds2) { this.clouds2.dispose(); this.clouds2 = null; } this.atm.setWeather(k); this.weather = this.atm.weather; this.clouds.dispose(); this.clouds = new Clouds(this.scene, this.weather.clouds); }
+    // a weather change on its way: starts after 'delay' seconds and takes 'dur' to arrive
+    startFront(to, delay, dur) { if (!W.WEATHER[to] || to === this.atm.weatherKey) return; this.front = { from: this.atm.weatherKey, to, t: -delay, dur, lut: 0 }; }
+    updateFront(dt) {
+      const F = this.front; if (!F) return;
+      F.t += dt; if (F.t < 0) return;
+      const k = Math.min(1, F.t / F.dur), A = W.WEATHER[F.from], B = W.WEATHER[F.to], L = (a, b) => (a || 0) + ((b || 0) - (a || 0)) * k;
+      if (!this.clouds2) { this.clouds2 = new Clouds(this.scene, B.clouds); this.clouds2.mat.uniforms.uOpacity.value = 0; }
+      this.clouds.mat.uniforms.uOpacity.value = 0.85 * (1 - k); this.clouds2.mat.uniforms.uOpacity.value = 0.85 * k;
+      const atm = this.atm;
+      atm.weather = { name: B.name, mie: L(A.mie, B.mie), hm: L(A.hm, B.hm), humidity: L(A.humidity, B.humidity), clouds: L(A.clouds, B.clouds), rain: L(A.rain, B.rain) > 0.05 ? L(A.rain, B.rain) : 0, lightning: !!B.lightning && k > 0.6 };
+      atm.wxBlend = { from: F.from, to: F.to, k };
+      const AU = W.ATM.U; AU.uMie.value = atm.weather.mie; AU.uHumidity.value = atm.weather.humidity;
+      F.lut -= dt; if (F.lut <= 0) { F.lut = 4; atm.applyWeather(); }
+      if (k >= 0.5) atm.weatherKey = F.to;
+      this.weather = atm.weather;
+      if (k >= 1) { this.clouds.dispose(); this.clouds = this.clouds2; this.clouds2 = null; this.front = null; atm.weather = B; atm.wxBlend = null; atm.weatherKey = F.to; atm.applyWeather(); this.weather = B; }
+    }
     // outlying airfields: runway, taxiway, apron, hangars, tower, lights (runway 36 like the home base)
     buildOutlying() {
       const s = this.scene, white = pm(0xe6e6e6, { roughness: 0.7 }), lp = [];
@@ -530,7 +547,7 @@ void main() {
       this.sky.position.copy(camPos);
       this.atm.update(dt, camPos, this.scene);
       this.night = this.atm.night;
-      this.clouds.update(dt, camPos);
+      this.clouds.update(dt, camPos); if (this.clouds2) this.clouds2.update(dt, camPos); this.updateFront(dt);
       if (this.carrier) this.carrier.update(dt);
       // sea state and ship wake for the water shader
       const sh = this.terrain.shared;
@@ -568,23 +585,29 @@ void main() {
       }
       for (let i = this.effects.length - 1; i >= 0; i--) {
         const e = this.effects[i]; e.t += dt;
+        if (e.t < 0) continue;
         const k = e.t / e.life;
-        if (k >= 1) { this.scene.remove(e.mesh); this.effects.splice(i, 1); continue; }
+        if (k >= 1) { this.scene.remove(e.mesh); if (e.mesh.material && e.mesh.material.dispose) e.mesh.material.dispose(); this.effects.splice(i, 1); continue; }
         e.mesh.scale.setScalar(e.size * (0.3 + k * e.grow));
-        e.mesh.material.opacity = (1 - k) * e.op;
+        e.mesh.material.opacity = (1 - k) * (1 - k) * e.op * Math.min(1, e.t * 12);
+        if (e.glow) e.mesh.material.color.copy(e.glow).multiplyScalar((W.ATMU ? W.ATMU.uInvExp.value : 1) * (1 - 0.5 * k));
         if (e.rise) e.mesh.position.y += e.rise * dt;
       }
     }
-    explosion(pos, size) {
-      size = size || 1;
-      const add = (col, life, s, grow, op, rise, glow) => {
-        const m = new T.Mesh(new T.SphereGeometry(1, 12, 8), glow ? new T.MeshBasicMaterial({ color: new T.Color(col).multiplyScalar(glow), transparent: true, opacity: op, depthWrite: false })
-          : new T.MeshStandardMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, roughness: 1, metalness: 0 }));
-        m.position.copy(pos); this.scene.add(m); this.effects.push({ mesh: m, t: 0, life, size: s * size, grow, op, rise });
+    // fireball and smoke as soft sprites; fire is set in display units so it never blows out to a white disc
+    explosion(pos, size, opts) {
+      size = size || 1; opts = opts || {};
+      const tex = W.softSprite();
+      const add = (col, life, s, grow, op, rise, glow, off, delay) => {
+        const m = new T.Sprite(new T.SpriteMaterial({ map: tex, color: new T.Color(col), transparent: true, opacity: 0, depthWrite: false, blending: glow ? T.AdditiveBlending : T.NormalBlending, fog: false }));
+        m.position.copy(pos); if (off) m.position.add(off); m.material.rotation = Math.random() * 6.28; this.scene.add(m);
+        this.effects.push({ mesh: m, t: -(delay || 0), life, size: s * size, grow, op, rise, glow: glow ? new T.Color(col).multiplyScalar(glow) : null });
       };
-      add(0xffb347, 0.9, 14, 2.2, 0.95, 0, 12);
-      add(0xff5a1f, 0.6, 9, 2.0, 0.9, 0, 18);
-      add(0x2a2a2a, 4.0, 14, 3.0, 0.7, 6);
+      const rnd = r => new T.Vector3((Math.random() - 0.5) * r, (Math.random() - 0.3) * r, (Math.random() - 0.5) * r);
+      for (let i = 0; i < 7; i++) add(i % 2 ? 0xff9a3c : 0xffc46b, 0.7 + Math.random() * 0.6, 6 + Math.random() * 5, 1.6, 0.9, 2, 1.25, rnd(10 * size), i * 0.05);
+      for (let i = 0; i < 3; i++) add(0xff5a1f, 0.5 + Math.random() * 0.3, 5, 1.4, 0.8, 0, 1.0, rnd(6 * size), 0);
+      for (let i = 0; i < 6; i++) add(i % 2 ? 0x2a2622 : 0x3b3631, 4 + Math.random() * 3, 9 + Math.random() * 5, 2.4, 0.75, 5 + Math.random() * 4, 0, rnd(12 * size), 0.3 + i * 0.12);
+      if (opts.debris !== false) for (let i = 0; i < 10; i++) add(0xffb060, 0.9 + Math.random() * 0.8, 0.9, 0.2, 1, 18 + Math.random() * 20, 1.4, rnd(4 * size), 0);
     }
     puff(pos, col, size, life) {
       const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshStandardMaterial({ color: col || 0xdddddd, transparent: true, opacity: 0.6, depthWrite: false, roughness: 1, metalness: 0 }));
@@ -592,10 +615,18 @@ void main() {
     }
     add(obj) { this.scene.add(obj); this.objects.push(obj); return obj; }
     dispose() {
-      if (W.FX) W.FX.clear(this); if (this.cityLights) this.cityLights.dispose(); this.terrain.dispose(); this.decor.dispose(); if (this.towns) this.towns.dispose(); if (this.cities) this.cities.dispose(); this.clouds.dispose(); this.atm.dispose();
+      if (W.FX) W.FX.clear(this); if (W.DamageFX) W.DamageFX.clear(this); if (this.cityLights) this.cityLights.dispose(); this.terrain.dispose(); this.decor.dispose(); if (this.towns) this.towns.dispose(); if (this.cities) this.cities.dispose(); this.clouds.dispose(); if (this.clouds2) this.clouds2.dispose(); this.atm.dispose();
       this.scene.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
     }
   }
+  W.softSprite = function () {
+    if (W._soft) return W._soft;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    for (let i = 0; i < 26; i++) { const r = 18 + Math.random() * 30, px = 64 + (Math.random() - 0.5) * 50, py = 64 + (Math.random() - 0.5) * 50;
+      const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+    const id = x.getImageData(0, 0, 128, 128); for (let i = 0; i < id.data.length; i += 4) { const px = (i / 4) % 128 - 64, py = Math.floor(i / 512) - 64, d = Math.sqrt(px * px + py * py) / 64; id.data[i + 3] *= Math.max(0, 1 - d * d); } x.putImageData(id, 0, 0);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; W._soft = t; return t;
+  };
   W.World = World;
 
   // ---------- Ground objects ----------

@@ -50,7 +50,7 @@
   class Cities {
     constructor(scene, quality) {
       this.scene = scene; this.list = [];
-      this.range = quality === 'high' ? 40000 : quality === 'low' ? 20000 : 30000;
+      this.range = quality === 'high' ? 40000 : quality === 'low' ? (W.app && W.app.settings && W.app.settings.laptop ? 12000 : 20000) : 30000;
       if (!L.ready) return;
       (W.CITY_SITES || []).forEach(c => {
         const t = L.tpl[c.kind] || L.tpl.find(Boolean); if (!t) return;
