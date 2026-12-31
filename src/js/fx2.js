@@ -128,7 +128,7 @@ void main() {
     // a short flash (pooled: a few lights reused instead of one per explosion)
     const pool = this.flashPool || (this.flashPool = []);
     let fl = pool.find(l => l.userData.t <= 0);
-    if (!fl && pool.length < 4) { fl = new T.PointLight(0xffa860, 0, 400, 2); fl.userData.t = 0; this.scene.add(fl); pool.push(fl); }
+    if (!fl && pool.length < 4) { fl = new T.PointLight(0xffa860, 0, 400, 2); fl.userData.t = 0; this.scene.add(fl); pool.push(fl); } // normally filled at the start (Flight.warmShaders)
     if (fl) { fl.position.copy(pos).y += 6; fl.userData.t = 0.35; fl.userData.i = 5000 * size; fl.distance = 400 * size; }
   };
   function flashes(world, dt) { (world.flashPool || []).forEach(l => { const u = l.userData; if (u.t > 0) { u.t -= dt; l.intensity = u.i * Math.max(0, u.t / 0.35); } else l.intensity = 0; }); }
@@ -199,7 +199,7 @@ void main() {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     const m = new T.MeshBasicMaterial({ color: new T.Color(0.75, 0.82, 1).multiplyScalar(160), transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false });
     const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; world.scene.add(mesh);
-    const fl = new T.PointLight(0xc8d4ff, 4e8, 20000, 2); fl.position.copy(top).lerp(bot, 0.3); world.scene.add(fl);
+    const fl = world.boltLight || (world.boltLight = new T.PointLight(0xc8d4ff, 0, 20000, 2)); if (!fl.parent) world.scene.add(fl); fl.intensity = 4e8; fl.position.copy(top).lerp(bot, 0.3);
     return { mesh, fl, t: 0, life: rnd(0.22, 0.45), dist: d };
   }
 
@@ -583,12 +583,12 @@ float pnlGrime(vec3 p) { return fract(sin(dot(floor(p / vec3(1.05, 0.62, 0.85)),
         if (f.ended === false || f.ended === undefined || true) {
           // fractal lightning when the storm flashes
           if (wx.lightning && (f.flash || 0) > 0.8 && !this.lt) this.lt = bolt(w, cam);
-          if (this.lt) { const L = this.lt; L.t += dt; const fl = Math.random() < 0.6 ? 1 : 0.3; L.mesh.material.opacity = fl * (1 - L.t / L.life); L.fl.intensity = 4e8 * fl * (1 - L.t / L.life); if (L.t > L.life) { w.scene.remove(L.mesh); w.scene.remove(L.fl); L.mesh.geometry.dispose(); L.mesh.material.dispose(); this.lt = null; } }
+          if (this.lt) { const L = this.lt; L.t += dt; const fl = Math.random() < 0.6 ? 1 : 0.3; L.mesh.material.opacity = fl * (1 - L.t / L.life); L.fl.intensity = 4e8 * fl * (1 - L.t / L.life); if (L.t > L.life) { w.scene.remove(L.mesh); L.fl.intensity = 0; L.mesh.geometry.dispose(); L.mesh.material.dispose(); this.lt = null; } }
         }
         reflection(f);
         f._gfxDbg = { refl: w.terrain.shared.uReflOn.value, sea: f._seaNear, y: cam.y };
       } catch (e) { if (!this.warned) { this.warned = true; console.error('GFX', e); } }
     },
-    stop(f) { if (f.rain) { f.rain.dispose(); f.rain = null; } debris.splice(0).forEach(d => { d.world.scene.remove(d.m); }); if (this.lt) { f.world.scene.remove(this.lt.mesh); f.world.scene.remove(this.lt.fl); this.lt = null; } }
+    stop(f) { if (f.rain) { f.rain.dispose(); f.rain = null; } debris.splice(0).forEach(d => { d.world.scene.remove(d.m); }); if (this.lt) { f.world.scene.remove(this.lt.mesh); this.lt.fl.intensity = 0; this.lt = null; } }
   };
 })();

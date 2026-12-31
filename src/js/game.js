@@ -20,9 +20,9 @@
       if (prev) prev.call(this, sh, r);
       sh.uniforms.uPitEye = PIT.uEye; sh.uniforms.uPitR = PIT.uR;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPitW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPitW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPitW; uniform vec3 uPitEye; uniform float uPitR;').replace('void main() {', 'void main() {\n  if (distance(vPitW, uPitEye) < uPitR) discard;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPitW; uniform vec3 uPitEye; uniform float uPitR;').replace('void main() {', 'void main() {\n  if (distance(vPitW, uPitEye) < uPitR) discard;\n  if (!gl_FrontFacing) discard;');
     };
-    k.customProgramCacheKey = () => pk() + 'pitClip';
+    k.customProgramCacheKey = () => pk() + 'pitClip'; k.side = T.DoubleSide;
     clipCache.set(m, k); return k;
   }
   W.PIT_CLIP = PIT;
@@ -82,6 +82,40 @@
       this.post.setSize(Math.max(320, Math.round(w * k)), Math.max(180, Math.round(h * k)), q === 'low' ? 0 : q === 'high' ? 4 : 2);
     }
     // Resolution scale: fixed from the settings, or adapted to hold the frame rate ("auto")
+    // Compile every shader the sortie can need now, at the start, instead of in the middle of the flight
+    // (on Windows each new shader can freeze the game for a fraction of a second). The light count is
+    // also fixed here: a light added later (an explosion flash, lightning) would make every material
+    // in the scene compile again.
+    warmShaders() {
+      const r = this.renderer, w = this.world, sc = w.scene, cam = this.camera, P = this.plane, t0 = performance.now();
+      try {
+        if (!w.flashPool) { w.flashPool = []; for (let i = 0; i < 4; i++) { const l = new T.PointLight(0xffa860, 0, 400, 2); l.userData.t = 0; l.position.set(0, -1e4, 0); sc.add(l); w.flashPool.push(l); } }
+        if (!w.boltLight) { w.boltLight = new T.PointLight(0xc8d4ff, 0, 20000, 2); w.boltLight.position.set(0, -1e4, 0); sc.add(w.boltLight); }
+        // one of each weapon and effect, hidden far below the ground while the shaders compile
+        const kit = new T.Group(); kit.position.set(cam.position.x, -2e4, cam.position.z); sc.add(kit);
+        const add = o => { if (o) { kit.add(o); o.traverse(c => { c.frustumCulled = false; }); } };
+        try { if (W.makeAAM) { add(W.makeAAM('srm')); add(W.makeAAM('mrm')); } } catch (e) { /* none */ }
+        try { if (W.makeBomb) add(W.makeBomb()); } catch (e) { /* none */ }
+        try { if (W.Forces && W.Forces.heloModel) add(W.Forces.heloModel(true)); } catch (e) { /* none */ }
+        // flare sprites and the lightning bolt's glowing ribbon
+        { const c = document.createElement('canvas'); c.width = c.height = 4; add(new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), blending: T.AdditiveBlending, depthWrite: false, transparent: true }))); }
+        { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); add(new T.Mesh(g, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false }))); }
+        // compile for the HDR target the frame is really drawn into (linear output), not the screen
+        const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }); const prevRT = r.getRenderTarget(); r.setRenderTarget(rt);
+        r.compile(sc, cam);
+        // the cockpit versions of the player's materials (used when looking from inside)
+        const swaps = [], vis = [];
+        P.model.traverse(o => { if (!o.visible) { vis.push(o); o.visible = true; } if (o.isMesh && o.material && !Array.isArray(o.material)) { swaps.push([o, o.material]); o.material = clipMat(o.material); } });
+        r.compile(sc, cam);
+        swaps.forEach(([o, m]) => { o.material = m; });
+        r.compile(sc, cam);
+        vis.forEach(o => { o.visible = false; });
+        if (W.setGenericCockpit && !(P.model.userData.cockpit && P.model.userData.eye)) { W.setGenericCockpit(P.model, P.ac, true); r.compile(sc, cam); W.setGenericCockpit(P.model, P.ac, false); }
+        sc.remove(kit);
+        r.setRenderTarget(prevRT); rt.dispose();
+      } catch (e) { console.error('warm', e); try { this.renderer.setRenderTarget(null); } catch (x) { /* ok */ } }
+      this.warmMs = Math.round(performance.now() - t0);
+    }
     adaptResolution(dt) {
       const S = this.settings || {}, mode = S.resolution || 'auto';
       if (mode !== 'auto') { const k = +mode / 100 || 1; if (k !== this.renderScale) { this.renderScale = k; this.resize(); } return; }
@@ -176,6 +210,7 @@
       { const gu = this.plane.model.userData.gear; if (gu && gu.snap) gu.snap(this.plane.gear); }
       this.plane.syncModel(0, 0);
       this.snapCamera();
+      this.warmShaders();
       this.running = true; this.paused = false;
       this.app.input.active = true;
       document.getElementById('flight').classList.remove('hidden');
