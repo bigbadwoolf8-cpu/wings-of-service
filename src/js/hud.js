@@ -19,6 +19,14 @@
     }
     draw(g, dt) {
       if (g.hudHidden) { this.x.clearRect(0, 0, this.c.width, this.c.height); return; }
+      // out of the aircraft after an ejection: only the radio and status lines
+      if (g.eject) {
+        const x = this.x, w = this.c.width; x.clearRect(0, 0, w, this.c.height);
+        x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 17px "Barlow Semi Condensed", Bahnschrift, Arial'; x.shadowColor = 'rgba(10,20,30,0.55)'; x.shadowBlur = 4;
+        this.msgs = this.msgs.filter(m => (m.t -= dt) > 0);
+        this.msgs.forEach((m, i) => { x.globalAlpha = Math.min(1, m.t); x.fillStyle = m.color; x.fillText(m.text, w / 2, 92 + i * 24); });
+        x.globalAlpha = 1; return;
+      }
       const x = this.x, w = this.c.width, h = this.c.height, P = g.plane, cam = g.camera, S = g.settings;
       x.clearRect(0, 0, w, h);
       if (!P) return;

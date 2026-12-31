@@ -66,6 +66,18 @@
       best.forEach(e => { const k = /CHK|FINAL|CQ/.test(e.id) ? 1.5 : 1; sum += e.best * k; w += k; });
       return Math.round(clamp(sum / w - s.downs * 2 - s.crashes * 2, 0, 100));
     },
+    // what happened to the pilot when the aircraft was lost: a clean ejection costs a few days of
+    // checks, a hard one some weeks, and staying with a crashing aircraft (or ejecting too late) a long
+    // stay in hospital
+    pilotFate(s, r) {
+      const day = 86400000; let days, text;
+      if (r.ejected && !r.pilotHurt && !r.pilotFatal) { days = 3; text = 'You ejected safely and are back on flying status after a medical check.'; }
+      else if (r.ejected && r.pilotHurt) { days = 21; text = 'You ejected but landed hard: three weeks off flying.'; }
+      else { days = 60; text = r.pilotFatal ? 'The seat fired too late: you survived, barely. Two months in hospital.' : 'You stayed with the aircraft and were badly hurt in the crash. Two months in hospital. Eject next time (End twice).'; }
+      s.date = (s.date || Date.now()) + days * day;
+      this.addLog(s, text);
+      return text;
+    },
     addLog(s, text) { s.log.unshift({ t: Date.now(), text }); if (s.log.length > 80) s.log.length = 80; },
     absorb(s, r) {
       if (!r.aborted) {
@@ -90,7 +102,8 @@
         e.history.push(r.score);
         if (r.passed) { e.passed = true; e.best = Math.max(e.best || 0, r.score); msg = def.name + ': passed with ' + r.score + '.'; this.addLog(s, 'Passed ' + def.name + ' (' + r.score + ').'); }
         else { s.downs++; e.fails++; if (e.best === null) e.best = null; msg = def.name + ': unsatisfactory (' + r.score + '). That is a down.'; this.addLog(s, 'Down on ' + def.name + ' (' + r.score + ').'); }
-        if (r.crashed) { s.crashes++; this.addLog(s, 'Crashed during ' + def.name + ': ' + (r.reason || '')); }
+        if (r.crashed) { s.crashes++; this.addLog(s, (r.ejected ? 'Ejected during ' : 'Crashed during ') + def.name + ': ' + (r.reason || '')); }
+        if (r.crashed) msg += ' ' + this.pilotFate(s, r);
       }
       const limit = s.retestUsed ? 2 : 4;
       const board = s.downs >= limit || e.fails >= 3 || s.crashes >= 3;
@@ -236,7 +249,7 @@
       if (r.aborted) { out.msg = 'Mission aborted.'; return out; }
       q.missions++; q.scores.push(r.score); q.xp += r.score; q.history.unshift({ kind, score: r.score, t: Date.now(), passed: r.passed });
       if (q.history.length > 40) q.history.length = 40;
-      if (r.crashed) { s.crashes++; out.msg = 'You lost the aircraft. A safety investigation will follow.'; this.addLog(s, 'Lost an aircraft on a ' + kind + ' mission.'); }
+      if (r.crashed) { s.crashes++; out.msg = 'You lost the aircraft. A safety investigation will follow. ' + this.pilotFate(s, r); this.addLog(s, 'Lost an aircraft on a ' + kind + ' mission' + (r.ejected ? ' (ejected).' : '.')); }
       const avg = this.squadAvg(s);
       if (q.rank < PROMO_AT.length - 1 && q.missions >= PROMO_AT[q.rank + 1] && avg >= 62) { q.rank++; out.promoted = true; this.addLog(s, 'Promoted to ' + this.rankTitle(s) + '.'); }
       const med = MEDALS[s.nation][s.branch];

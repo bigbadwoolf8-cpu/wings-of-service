@@ -60,6 +60,12 @@
     MIG21: { nose: '-x', len: 14.7, ids: ['MIG21'], gen: [0, 0.8, -3.6], noz: [[0, 0.03, 6.2, 0.4]] },
     A10: { nose: '+z', len: 16.26, ids: ['A10'], pit: 1, eyeAt: [0, 1.38, -4.7] , surf: ['stab'] },
   };
+  // nose legs that fold aft into the fuselage (the rest fold forward)
+  ['T6', 'PC7', 'F16', 'PREFECT'].forEach(k => { if (CFG[k]) CFG[k].noseAft = true; });
+  // legs that do not swing clear of the skin on these models rise straight into the wells
+  ['T6', 'PC7'].forEach(k => { if (CFG[k]) CFG[k].gearSlide = true; });
+  // tails with a fixed stabiliser and a hinged elevator (the rest are all-moving)
+  ['T6', 'PC7', 'PREFECT', 'A10', 'SU25', 'C17', 'C130', 'KC135', 'KC46', 'VOYAGER', 'IL78', 'A400M', 'C2', 'C5', 'B52', 'TU95'].forEach(k => { if (CFG[k]) CFG[k].elevator = true; });
   W.GLTF_CFG = CFG;
   const BY_ID = {}; Object.keys(CFG).forEach(k => CFG[k].ids.forEach(id => { BY_ID[id] = k; }));
   const TPL = W.GLTF = {};
@@ -634,6 +640,88 @@
     return { parts, groundY };
   }
 
+  // ---------------- landing gear legs for the retraction animation ----------------
+  function buildLegs(grp, gear, cfg) {
+    if (!gear.length) return [];
+    grp.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(grp.matrixWorld).invert();
+    // a part hung under another gear part moves with it: turn only the top ones
+    const gs = new Set(gear), under = o => { for (let p = o.parent; p; p = p.parent) if (gs.has(p)) return true; return false; };
+    const len = grp.userData.length || new T.Box3().setFromObject(grp).getSize(new T.Vector3()).z || 15;
+    // which leg a point belongs to (in the aircraft's frame)
+    const tops = gear.filter(o => !under(o));
+    const all0 = new T.Box3(); tops.forEach(o => all0.union(new T.Box3().setFromObject(o).applyMatrix4(inv)));
+    const zMid0 = (all0.min.z + all0.max.z) / 2, cx = Math.max(0.5, len * 0.03);
+    const legOf = c => Math.abs(c.x) < cx && c.z < zMid0 - len * 0.05 ? 'nose' : Math.abs(c.x) < cx && c.z > zMid0 + len * 0.2 ? 'tail' : c.x < 0 ? 'left' : 'right';
+    // a gear mesh that holds more than one leg (all the wheels in one piece) is cut up by leg
+    const cache = buildLegs.cache || (buildLegs.cache = new Map());
+    tops.slice().forEach(o => {
+      if (!o.isMesh || o.children.length || !o.geometry.attributes.position) return;
+      const gm = o.geometry, M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), P = gm.attributes.position, idx = gm.index ? gm.index.array : null, n = idx ? idx.length / 3 : P.count / 3;
+      const key = gm.uuid + ':' + M.elements.map(v => v.toFixed(3)).join(',');
+      let parts = cache.get(key);
+      if (!parts) {
+        const lists = {}, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+        for (let t = 0; t < n; t++) {
+          const i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
+          a.fromBufferAttribute(P, i0).applyMatrix4(M); b.fromBufferAttribute(P, i1).applyMatrix4(M); c.fromBufferAttribute(P, i2).applyMatrix4(M);
+          const k = legOf(a.add(b).add(c).multiplyScalar(1 / 3)); (lists[k] || (lists[k] = [])).push(i0, i1, i2);
+        }
+        const ks = Object.keys(lists);
+        parts = ks.length > 1 ? ks.map(k => compactGeometry(gm, lists[k])) : [];
+        cache.set(key, parts);
+      }
+      if (!parts.length) return;
+      const par = o.parent;
+      parts.forEach(g2 => { const m2 = new T.Mesh(g2, o.material); m2.name = o.name + '_leg'; m2.position.copy(o.position); m2.quaternion.copy(o.quaternion); m2.scale.copy(o.scale); m2.castShadow = o.castShadow; m2.visible = o.visible; par.add(m2); gear.push(m2); tops.push(m2); });
+      par.remove(o); gear.splice(gear.indexOf(o), 1); tops.splice(tops.indexOf(o), 1);
+    });
+    grp.updateMatrixWorld(true);
+    const info = tops.map(o => { const b = new T.Box3().setFromObject(o).applyMatrix4(inv); return b.isEmpty() ? null : { o, b, c: b.getCenter(new T.Vector3()) }; }).filter(Boolean);
+    if (!info.length) return [];
+    const all = new T.Box3(); info.forEach(i => all.union(i.b));
+    // nose leg: near the centreline and forward of the rest; mains split by side
+    const groups = { nose: [], left: [], right: [], tail: [] };
+    const zs = info.map(i => i.c.z).sort((a, b) => a - b), zFront = zs[0];
+    info.forEach(i => groups[legOf(i.c)].push(i));
+    void zFront;
+    const legs = [];
+    Object.keys(groups).forEach(key => {
+      const g = groups[key]; if (!g.length) return;
+      const b = new T.Box3(); g.forEach(i => b.union(i.b));
+      const c = b.getCenter(new T.Vector3());
+      // the strut: a column of geometry standing on the wheel. Its top is the hinge. Parts that are
+      // mostly outside the column (doors, well walls) stay where they are and go when the wells close.
+      const vq = new T.Vector3(), pts = g.map(i => { const o = i.o, out = []; o.traverse(m => { if (!m.isMesh || !m.geometry.attributes.position) return; const P = m.geometry.attributes.position, M = new T.Matrix4().multiplyMatrices(inv, m.matrixWorld), st = Math.max(1, Math.floor(P.count / 1500)); for (let k = 0; k < P.count; k += st) out.push(vq.fromBufferAttribute(P, k).applyMatrix4(M).clone()); }); return out; });
+      const flat = [].concat(...pts); if (!flat.length) return;
+      const ht = b.max.y - b.min.y, low = flat.filter(p => p.y < b.min.y + ht * 0.25);
+      const wc = low.reduce((a, p) => a.add(p), new T.Vector3()).multiplyScalar(1 / Math.max(1, low.length));
+      const rad = Math.max(0.35, ht * 0.4), inCol = p => Math.hypot(p.x - wc.x, p.z - wc.z) < rad;
+      g.forEach((i, j) => { const ps = pts[j]; i.static = ps.length > 0 && ps.filter(inCol).length < ps.length * 0.3; });
+      const col = flat.filter(inCol); let topY = b.max.y, topZ = c.z;
+      if (col.length > 4) { topY = Math.max(...col.map(p => p.y)); const tp = col.filter(p => p.y > topY - ht * 0.15); topZ = tp.reduce((a, p) => a + p.z, 0) / tp.length; }
+      const pivW = new T.Vector3(wc.x, topY, topZ);
+      let axisW, angle;
+      const wingMounted = Math.abs(c.x) > Math.max(2.2, len * 0.11);
+      if (key === 'nose' || key === 'tail') { axisW = new T.Vector3(1, 0, 0); angle = key === 'nose' && !(cfg && cfg.noseAft) ? Math.PI / 2 : -Math.PI / 2; }
+      else if (wingMounted) { axisW = new T.Vector3(0, 0, 1); angle = (key === 'left' ? 1 : -1) * Math.PI / 2 * 0.98; }
+      else { axisW = new T.Vector3(1, 0, 0); angle = Math.PI / 2 * 0.96; }
+      const parts = g.filter(i => !i.static).map(i => {
+        const o = i.o, par = o.parent;
+        const pm = new T.Matrix4().multiplyMatrices(inv, par.matrixWorld), pmi = new T.Matrix4().copy(pm).invert();
+        const piv = pivW.clone().applyMatrix4(pmi);
+        const rq = new T.Quaternion(); pm.decompose(new T.Vector3(), rq, new T.Vector3());
+        const axis = axisW.clone().applyQuaternion(rq.clone().invert()).normalize();
+        // straight up into the well, for legs that cannot swing clear of the skin on a model
+        const lift = new T.Vector3(0, ht * 0.6, 0).applyQuaternion(rq.clone().invert()).divide(new T.Vector3().setFromMatrixScale(pm));
+        return { o, piv, axis, lift, p0: o.position.clone(), q0: o.quaternion.clone() };
+      });
+      // the nose leg starts first; the mains follow a moment later
+      legs.push({ key, parts, angle, slide: !!(cfg && cfg.gearSlide), delay: key === 'nose' ? 0 : 0.08, rate: key === 'nose' ? 1.05 : 1.12 });
+    });
+    return legs;
+  }
+
   // ---------------- moving control surfaces ----------------
   // The models are single meshes, so ailerons, flaps, elevators (or all-moving stabilators), elevons
   // and rudders are found by shape: strips along the trailing edges of the wing, the horizontal tail
@@ -642,7 +730,10 @@
   function pct(a, q) { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.max(0, Math.floor(q * (s.length - 1))))]; }
   function splitSurfaces(root, bb, meta, cfg) {
     // only where the shape analysis was checked on the model (cfg.surf lists the surfaces that came out right)
-    if (!cfg.surf || !cfg.surf.length) return [];
+    // every model gets the shape analysis; cfg.surf === false switches it off, cfg.nosurf drops the
+    // surfaces that come out wrong on a model
+    if (cfg.surf === false) return [];
+    const tStart = performance.now();
     root.updateMatrixWorld(true);
     const inv = new T.Matrix4().copy(root.matrixWorld).invert(), v = new T.Vector3();
     const L = bb.max.z - bb.min.z, H = bb.max.y - bb.min.y, semi = (bb.max.x - bb.min.x) / 2, zc = (bb.min.z + bb.max.z) / 2;
@@ -656,19 +747,74 @@
       return { o, M, pos };
     });
     const rear = bb.max.z - L * 0.3;
-    // ---- wing: trailing-edge line, chord and mid-plane height by spanwise station
-    const bins = 10, st = [];
-    for (let b = 0; b < bins; b++) {
-      const x0 = semi * (0.12 + 0.86 * b / bins), x1 = semi * (0.12 + 0.86 * (b + 1) / bins);
+    // ---- planform sampling: vertical rays through the model on a grid; at each spanwise station the
+    // wing is the run of hits along z that carries on from the station outboard of it
+    const tris = [];
+    data.forEach(D => {
+      const gm = D.o.geometry, idx = gm.index ? gm.index.array : null, n = idx ? idx.length / 3 : gm.attributes.position.count / 3;
+      for (let t = 0; t < n; t++) { const a = D.pos[idx ? idx[t * 3] : t * 3], b = D.pos[idx ? idx[t * 3 + 1] : t * 3 + 1], c = D.pos[idx ? idx[t * 3 + 2] : t * 3 + 2]; tris.push(a, b, c); }
+    });
+    const nz = 240, dz = L / nz;
+    // all hit heights at z samples along the line x = xs
+    const hitsAt = xs => {
+      const H2 = Array.from({ length: nz }, () => []);
+      for (let i = 0; i < tris.length; i += 3) {
+        const a = tris[i], b = tris[i + 1], c = tris[i + 2];
+        if ((a.x < xs && b.x < xs && c.x < xs) || (a.x > xs && b.x > xs && c.x > xs)) continue;
+        const z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
+        const j0 = Math.max(0, Math.ceil((z0 - bb.min.z) / dz - 0.5)), j1 = Math.min(nz - 1, Math.floor((z1 - bb.min.z) / dz - 0.5));
+        const d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Math.abs(d) < 1e-9) continue;
+        for (let j = j0; j <= j1; j++) {
+          const z = bb.min.z + (j + 0.5) * dz;
+          const u = ((xs - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / d, w = ((b.x - a.x) * (z - a.z) - (xs - a.x) * (b.z - a.z)) / d;
+          if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+          H2[j].push(a.y + u * (b.y - a.y) + w * (c.y - a.y));
+        }
+      }
+      return H2;
+    };
+    // runs of samples with a hit near yRef (any height when yRef is null)
+    const runsAt = (xs, yRef, band) => {
+      const hs = [hitsAt(xs), hitsAt(-xs)], runs = []; let cur = null, gap = 0;
+      for (let j = 0; j < nz; j++) {
+        const ys = []; hs.forEach(h => h[j].forEach(y => { if (yRef === null || Math.abs(y - yRef) < band) ys.push(y); }));
+        if (ys.length) { if (!cur) { cur = { a: j, b: j, ys: [] }; runs.push(cur); } cur.b = j; ys.forEach(y => cur.ys.push(y)); gap = 0; }
+        else if (cur && ++gap > 2) cur = null;
+      }
+      return runs.map(r => { const ys = r.ys.sort((p, q) => p - q); return { le: bb.min.z + r.a * dz, te: bb.min.z + (r.b + 1) * dz, y: ys[ys.length >> 1], thick: ys[Math.floor(ys.length * 0.95)] - ys[Math.floor(ys.length * 0.05)] }; });
+    };
+    // walk from a start station in and out along the span, following one surface
+    const walk = (xsList, iStart, first, bandOf, keepRun) => {
+      const out = new Array(xsList.length).fill(null); if (!first) return out;
+      out[iStart] = Object.assign({ x: xsList[iStart] }, first);
+      [-1, 1].forEach(dir => {
+        let prev = out[iStart], prev2 = null;
+        for (let i = iStart + dir; i >= 0 && i < xsList.length; i += dir) {
+          const xs = xsList[i], slope = prev2 ? (prev.y - prev2.y) / (prev.x - prev2.x) : 0, yRef = prev.y + slope * (xs - prev.x), pc = prev.te - prev.le;
+          const rs = runsAt(xs, yRef, bandOf(pc)).filter(r => !keepRun || keepRun(r));
+          let best = null, bo = 0; rs.forEach(r => { const o = Math.min(r.te, prev.te) - Math.max(r.le, prev.le); if (o > bo) { bo = o; best = r; } });
+          if (!best || Math.abs(best.te - prev.te) > Math.max(0.3, pc * 0.4) || best.te - best.le > pc * 1.8 + 0.5 || best.te - best.le < 0.2) break;
+          out[i] = Object.assign({ x: xs }, best); prev2 = prev; prev = out[i];
+        }
+      });
+      return out;
+    };
+    const bins = 24, xsW = Array.from({ length: bins }, (_, b) => semi * (0.06 + 0.93 * (b + 0.5) / bins));
+    const iW = Math.round(bins * 0.68);
+    const firstW = (() => { const rs = runsAt(xsW[iW], null, 0).filter(r => r.te - r.le > 0.3 && r.thick < Math.max(0.6, (r.te - r.le) * 0.25)); rs.sort((p, q) => (q.te - q.le) - (p.te - p.le)); return rs[0] || null; })();
+    const stW = walk(xsW, iW, firstW, pc => Math.max(0.15, pc * 0.1));
+    // the older estimate from vertex percentiles per bin: better on some models, so both are tried
+    const stP = [];
+    for (let b = 0; b < 10; b++) {
+      const x0 = semi * (0.12 + 0.086 * b), x1 = semi * (0.12 + 0.086 * (b + 1));
       const pts = V.filter(p => Math.abs(p.x) >= x0 && Math.abs(p.x) < x1);
-      if (pts.length < 12) { st.push(null); continue; }
-      const ym = pct(pts.map(p => p.y), 0.5);
-      const thin = pts.filter(p => Math.abs(p.y - ym) < Math.max(0.25, H * 0.12));
-      if (thin.length < 8) { st.push(null); continue; }
-      st.push({ x: (x0 + x1) / 2, y: ym, le: pct(thin.map(p => p.z), 0.03), te: pct(thin.map(p => p.z), 0.97) });
+      if (pts.length < 12) { stP.push(null); continue; }
+      const ym = pct(pts.map(p => p.y), 0.5), thin = pts.filter(p => Math.abs(p.y - ym) < Math.max(0.25, H * 0.12));
+      if (thin.length < 8) { stP.push(null); continue; }
+      stP.push({ x: (x0 + x1) / 2, y: ym, le: pct(thin.map(p => p.z), 0.03), te: pct(thin.map(p => p.z), 0.97) });
     }
-    // ---- horizontal tail: thin, flat surfaces in the rear third outside the fuselage
     const tailPts = V.filter(p => p.z > bb.max.z - L * 0.22 && Math.abs(p.x) > semi * 0.14);
+    // ---- horizontal tail: thin, flat surfaces in the rear third outside the fuselage
     let tail = null;
     if (tailPts.length > 30) {
       const yt = pct(tailPts.map(p => p.y), 0.35);
@@ -677,8 +823,7 @@
       if (flat.length > 20 && tsemi > semi * 0.22 && tsemi < semi * (cfg.tailMax || 0.85) && !cfg.tailless) tail = { y: yt, semi: tsemi, le: pct(flat.map(p => p.z), 0.04), te: pct(flat.map(p => p.z), 0.99) };
     }
     // a wing station is real wing only ahead of the tail (or anywhere, on a tailless delta)
-    st.forEach((s, i) => { if (s && tail && Math.abs(s.x) < tail.semi * 1.05 && s.te > tail.le - 0.2) st[i] = null; });
-    const stAt = ax => { let best = null, bd = 1e9; st.forEach(s => { if (s && Math.abs(s.x - ax) < bd) { bd = Math.abs(s.x - ax); best = s; } }); return bd < semi * 0.2 ? best : null; };
+    [stW, stP].forEach(st => st.forEach((s, i) => { if (s && tail && Math.abs(s.x) < tail.semi * 1.05 && s.te > tail.le - 0.2) st[i] = null; }));
     // ---- fins: tall surfaces above the fuselage in the rear
     const yTop = bb.min.y + H * 0.62;
     const finPts = V.filter(p => p.z > rear - L * 0.05 && p.y > yTop);
@@ -698,101 +843,182 @@
       });
     }
     const delta = !tail;
-    // ---- classify each vertex; a triangle moves when all three corners fall in the same surface
-    const cls = p => {
-      const ax = Math.abs(p.x), side = Math.sign(p.x) || 1;
-      // rudder: aft strip of a fin
-      for (let i = 0; i < fins.length; i++) {
-        const f = fins[i];
-        if (p.y < f.ylo || p.y > f.yhi) continue;
-        const k = (p.y - f.ylo) / (f.yhi - f.ylo), fx = f.xlo + (f.xhi - f.xlo) * k;
-        if (Math.abs(p.x - fx) > 0.35) continue;
-        const te = f.telo + (f.tehi - f.telo) * k, le = f.lelo + (f.lehi - f.lelo) * k, c = te - le;
-        if (c > 0.3 && p.z > te - c * 0.3) return 'rud' + i;
+    // tail stations, both ways
+    let tstW = null, tstP = null;
+    if (tail) {
+      const x0 = semi * (cfg.stabIn || 0.15), nb = 8, xsT = Array.from({ length: nb }, (_, b) => x0 + (tail.semi - x0) * (b + 0.5) / nb), band0 = Math.max(0.22, H * 0.09);
+      // a tailplane lies in the rear third: that keeps a wing whose trailing edge reaches back that far out of it
+      const aft = r => r.le > bb.max.z - L * 0.32 && r.te - r.le > 0.25;
+      let iT = -1, firstT = null;
+      for (let i = nb - 2; i >= 1 && !firstT; i--) { const rs = runsAt(xsT[i], tail.y, band0).filter(aft); rs.sort((p, q) => q.te - p.te); if (rs[0]) { firstT = rs[0]; iT = i; } }
+      tstW = firstT ? walk(xsT, iT, firstT, pc => Math.max(0.15, pc * 0.12), aft).filter(Boolean) : [];
+      tstP = [];
+      for (let b = 0; b < 4; b++) {
+        const a0 = x0 + (tail.semi - x0) * b / 4, a1 = x0 + (tail.semi - x0) * (b + 1) / 4;
+        const pts = tailPts.filter(p => Math.abs(p.x) >= a0 && Math.abs(p.x) < a1 && Math.abs(p.y - tail.y) < band0 && p.z > bb.max.z - L * 0.32);
+        if (pts.length >= 6) tstP.push({ x: (a0 + a1) / 2, y: pct(pts.map(p => p.y), 0.5), le: pct(pts.map(p => p.z), 0.03), te: pct(pts.map(p => p.z), 0.97) });
       }
-      // all-moving tail
-      if (tail && p.z > tail.le - 0.05 && ax > semi * 0.15 && ax <= tail.semi * 1.02 && Math.abs(p.y - tail.y) < Math.max(0.22, H * 0.09)) return side > 0 ? 'stabR' : 'stabL';
-      // wing trailing edge: ailerons outboard, flaps inboard (elevons all along on a delta)
-      const s = stAt(ax); if (!s) return null;
-      const c = s.te - s.le; if (c < 0.4) return null;
-      if (Math.abs(p.y - s.y) > Math.max(0.12, c * 0.07)) return null;
-      if (p.z < s.te - c * 0.24) return null;
-      if (delta) return ax > semi * 0.2 && ax < semi * 0.92 ? (side > 0 ? 'evnR' : 'evnL') : null;
-      if (ax > semi * 0.6 && ax < semi * 0.93) return side > 0 ? 'ailR' : 'ailL';
-      if (ax > semi * 0.2 && ax < semi * 0.56) return side > 0 ? 'flpR' : 'flpL';
+    }
+    const evaluate = (st, tst) => {
+    // ---- surface regions: each is a convex block in model space (half-spaces n.p + d >= 0) with its
+    // hinge line. Triangles that cross a block edge are cut along it, so a surface comes out clean even
+    // on models whose wing skin is a few large triangles.
+    const valid = st.filter(Boolean).sort((a, b) => a.x - b.x), vx0 = valid.length ? valid[0].x - semi * 0.05 : 0, vx1 = valid.length ? valid[valid.length - 1].x + semi * 0.05 : 0;
+    const stLin = ax => {
+      if (!valid.length) return null;
+      let near = 1e9; valid.forEach(s => { near = Math.min(near, Math.abs(s.x - ax)); }); if (near > semi * 0.2) return null;
+      if (ax <= valid[0].x) return Object.assign({}, valid[0], { x: ax });
+      const n = valid.length - 1; if (ax >= valid[n].x) return Object.assign({}, valid[n], { x: ax });
+      for (let i = 0; i < n; i++) { const a = valid[i], b = valid[i + 1]; if (ax >= a.x && ax <= b.x) { const t = (ax - a.x) / Math.max(1e-6, b.x - a.x), l = (p, q) => p + (q - p) * t; return { x: ax, y: l(a.y, b.y), le: l(a.le, b.le), te: l(a.te, b.te) }; } }
       return null;
     };
-    // pass 1: classify triangles, measure the area each surface would get
-    const per = [], area = {};
-    const triA = (p, q, r) => new T.Vector3().subVectors(q, p).cross(new T.Vector3().subVectors(r, p)).length() / 2;
-    data.forEach(D => {
-      const gm = D.o.geometry, idx = gm.index ? gm.index.array : null, n = idx ? idx.length / 3 : gm.attributes.position.count / 3;
-      const vi = (t, j) => idx ? idx[t * 3 + j] : t * 3 + j;
-      const cache = new Map(); const cv = k => { let r = cache.get(k); if (r === undefined) { r = cls(D.pos[k]); cache.set(k, r); } return r; };
-      const moved = {}, keep = [];
-      for (let t = 0; t < n; t++) {
-        const a = vi(t, 0), b = vi(t, 1), c = vi(t, 2), ka = cv(a);
-        if (ka && ka === cv(b) && ka === cv(c)) { (moved[ka] || (moved[ka] = [])).push(a, b, c); area[ka] = (area[ka] || 0) + triA(D.pos[a], D.pos[b], D.pos[c]); }
-        else keep.push(a, b, c);
+    const regs = [];
+    const mkPlane = (nx, ny, nz, d) => ({ n: new T.Vector3(nx, ny, nz), d });
+    // spanwise strip between stations A and B (A.x < B.x, both positive), on side s; f = chord fraction
+    const strip = (key, t, s, A, B, f, band, allMoving) => {
+      if (!A || !B || B.x - A.x < 0.2) return;
+      const cA = A.te - A.le, cB = B.te - B.le; if (cA < 0.3 || cB < 0.3) return;
+      const m = 0.08 + (cA + cB) * 0.02;
+      const hA = allMoving ? A.le - m : A.te - cA * f, hB = allMoving ? B.le - m : B.te - cB * f;
+      const dx = B.x - A.x, kh = (hB - hA) / dx, kt = (B.te - A.te) / dx, ky = (B.y - A.y) / dx;
+      const planes = [mkPlane(s, 0, 0, -A.x), mkPlane(-s, 0, 0, B.x),
+        mkPlane(-kh * s, 0, 1, -(hA - kh * A.x)), mkPlane(kt * s, 0, -1, A.te + m - kt * A.x),
+        mkPlane(-ky * s, 1, 0, -(A.y - ky * A.x) + band), mkPlane(ky * s, -1, 0, (A.y - ky * A.x) + band)];
+      const xs = [s * A.x, s * B.x], bbx = new T.Box3(new T.Vector3(Math.min(...xs), Math.min(A.y, B.y) - band, Math.min(hA, hB)), new T.Vector3(Math.max(...xs), Math.max(A.y, B.y) + band, Math.max(A.te, B.te) + m));
+      const area = ((A.te + m - hA) + (B.te + m - hB)) / 2 * dx * 2;
+      let a, b;
+      if (allMoving) { const pz = A.le + cA * 0.45; a = new T.Vector3(s * A.x, A.y, pz); b = new T.Vector3(s * B.x, B.y, pz); }
+      else { a = new T.Vector3(s * A.x, A.y, A.te - cA * f); b = new T.Vector3(s * B.x, B.y, B.te - cB * f); }
+      // hinge axis points to the right (+x) on both sides: a positive angle is trailing edge down
+      const ax = (s > 0 ? b.clone().sub(a) : a.clone().sub(b)); if (allMoving) ax.set(1, 0, 0); else ax.normalize();
+      regs.push({ key, t, side: s, planes, bb: bbx, area, piv: s > 0 ? a : b, ax });
+    };
+    const wingBand = (A, B) => Math.max(0.12, ((A.te - A.le) + (B.te - B.le)) / 2 * 0.07);
+    const wingStrip = (key, t, r0, r1) => [1, -1].forEach(s => { if (cfg.sweep) return; const x0 = Math.max(semi * r0, vx0), x1 = Math.min(semi * r1, vx1); if (x1 - x0 < semi * (r1 - r0) * 0.4) return; const A = stLin(x0), B = stLin(x1); if (A && B) strip(key + (s > 0 ? 'R' : 'L'), t, s, A, B, 0.24, wingBand(A, B)); });
+    if (delta) wingStrip('evn', 'evn', 0.2, 0.92);
+    else { wingStrip('ail', 'ail', 0.6, 0.93); wingStrip('flp', 'flp', 0.2, 0.56); }
+    if (tail && tst && tst.length >= 2) {
+      const x0 = semi * (cfg.stabIn || 0.15), A = Object.assign({}, tst[0], { x: Math.max(x0, tst[0].x - (tail.semi - x0) / 8) }), B = Object.assign({}, tst[tst.length - 1], { x: Math.min(tail.semi * 1.02, tst[tst.length - 1].x + (tail.semi - x0) / 8) });
+      const band = Math.max(0.22, H * 0.09), conv = !!cfg.elevator;
+      [1, -1].forEach(s => strip((conv ? 'elv' : 'stab') + (s > 0 ? 'R' : 'L'), conv ? 'elv' : 'stab', s, A, B, 0.32, band, !conv));
+    }
+    fins.forEach((f, i) => {
+      const cl = f.telo - f.lelo, ch = f.tehi - f.lehi; if (cl < 0.3 || ch < 0.3) return;
+      const dy = f.yhi - f.ylo, kx = (f.xhi - f.xlo) / dy, hlo = f.telo - cl * 0.3, hhi = f.tehi - ch * 0.3, khy = (hhi - hlo) / dy, kt = (f.tehi - f.telo) / dy;
+      const w = Math.max(0.35, L * 0.012), m = 0.08 + (cl + ch) * 0.02;
+      const planes = [mkPlane(0, 1, 0, -f.ylo), mkPlane(0, -1, 0, f.yhi),
+        mkPlane(1, -kx, 0, -(f.xlo - kx * f.ylo) + w), mkPlane(-1, kx, 0, (f.xlo - kx * f.ylo) + w),
+        mkPlane(0, -khy, 1, -(hlo - khy * f.ylo)), mkPlane(0, kt, -1, f.telo + m - kt * f.ylo)];
+      const bbx = new T.Box3(new T.Vector3(Math.min(f.xlo, f.xhi) - w, f.ylo, Math.min(hlo, hhi)), new T.Vector3(Math.max(f.xlo, f.xhi) + w, f.yhi, Math.max(f.telo, f.tehi) + m));
+      const a = new T.Vector3(f.xlo, f.ylo, hlo), b = new T.Vector3(f.xhi, f.yhi, hhi);
+      regs.push({ key: 'rud' + i, t: 'rud', side: 0, planes, bb: bbx, area: ((cl * 0.3 + m) + (ch * 0.3 + m)) / 2 * dy * 2, piv: a, ax: b.clone().sub(a).normalize() });
+    });
+    const inside = (R, p) => R.planes.every(P => P.n.dot(p) + P.d >= -1e-5);
+    const regOf = p => { for (let i = 0; i < regs.length; i++) if (regs[i].bb.containsPoint(p) && inside(regs[i], p)) return i; return -1; };
+    // split a convex polygon (points carry barycentric weights w over the source triangle) by a plane
+    const splitPoly = (poly, P) => {
+      const inn = [], out = [], ev = poly.map(q => P.n.dot(q.p) + P.d);
+      for (let i = 0; i < poly.length; i++) {
+        const j = (i + 1) % poly.length, a = poly[i], b = poly[j], ea = ev[i], eb = ev[j];
+        if (ea >= 0) inn.push(a); else out.push(a);
+        if ((ea >= 0) !== (eb >= 0)) {
+          const t = ea / (ea - eb), q = { p: a.p.clone().lerp(b.p, t), w: [a.w[0] + (b.w[0] - a.w[0]) * t, a.w[1] + (b.w[1] - a.w[1]) * t, a.w[2] + (b.w[2] - a.w[2]) * t] };
+          inn.push(q); out.push({ p: q.p, w: q.w });
+        }
       }
-      per.push({ D, moved, keep });
+      return [inn.length >= 3 ? inn : null, out.length >= 3 ? out : null];
+    };
+    const polyArea = poly => { let s = 0; for (let i = 1; i + 1 < poly.length; i++) s += triA(poly[0].p, poly[i].p, poly[i + 1].p); return s; };
+    const triA = (p, q, r) => new T.Vector3().subVectors(q, p).cross(new T.Vector3().subVectors(r, p)).length() / 2;
+    const tb = new T.Box3();
+    // pass 1: sort triangles into regions, cutting the ones that cross a region's edge
+    const per = [], area = {};
+    data.forEach(D => {
+      const gm = D.o.geometry, idx = gm.index ? gm.index.array : null, n = idx ? idx.length / 3 : gm.attributes.position.count / 3, base = gm.attributes.position.count;
+      const vi = (t, j) => idx ? idx[t * 3 + j] : t * 3 + j;
+      const rv = new Int16Array(base).fill(-2); const rof = k => { if (rv[k] === -2) rv[k] = regOf(D.pos[k]); return rv[k]; };
+      const moved = {}, keep = [], extra = [];
+      const vid = (q, tri) => { for (let c = 0; c < 3; c++) if (q.w[c] > 0.99999) return tri[c]; extra.push({ tri, w: q.w }); return base + extra.length - 1; };
+      const emit = (poly, tri, list) => { const ids = poly.map(q => vid(q, tri)); for (let i = 1; i + 1 < ids.length; i++) list.push(ids[0], ids[i], ids[i + 1]); };
+      for (let t = 0; t < n; t++) {
+        const a = vi(t, 0), b = vi(t, 1), c = vi(t, 2), ra = rof(a);
+        if (ra >= 0 && ra === rof(b) && ra === rof(c)) { const k = regs[ra].key; (moved[k] || (moved[k] = [])).push(a, b, c); area[k] = (area[k] || 0) + triA(D.pos[a], D.pos[b], D.pos[c]); continue; }
+        tb.makeEmpty(); tb.expandByPoint(D.pos[a]); tb.expandByPoint(D.pos[b]); tb.expandByPoint(D.pos[c]);
+        let rest = [[{ p: D.pos[a], w: [1, 0, 0] }, { p: D.pos[b], w: [0, 1, 0] }, { p: D.pos[c], w: [0, 0, 1] }]], cut = false;
+        const tri = [a, b, c];
+        for (let r = 0; r < regs.length && rest.length; r++) {
+          const R = regs[r]; if (!R.bb.intersectsBox(tb)) continue;
+          const next = [];
+          rest.forEach(poly => {
+            let cur = poly, inPart = true;
+            for (const P of R.planes) { const [i, o] = splitPoly(cur, P); if (o) next.push(o); if (!i) { inPart = false; break; } cur = i; }
+            if (inPart && cur) { const A = polyArea(cur); if (A > 1e-7) { cut = true; const k = R.key; emit(cur, tri, moved[k] || (moved[k] = [])); area[k] = (area[k] || 0) + A; } }
+          });
+          if (cut) rest = next;
+        }
+        if (!cut) keep.push(a, b, c); else rest.forEach(poly => emit(poly, tri, keep));
+      }
+      per.push({ D, moved, keep, extra, base });
     });
     // a surface is kept only when the cut-out has about the area such a surface should have (both
-    // skins): a few slivers, or a chunk far bigger than the strip, mean the shape was not understood
-    const expect = k => {
-      const chordAt = x => { const s = stAt(x); return s ? s.te - s.le : 0; };
-      if (k.indexOf('rud') === 0) { const f = fins[+k.slice(3)]; return f ? (f.yhi - f.ylo) * 0.3 * ((f.telo - f.lelo) + (f.tehi - f.lehi)) / 2 * 2 : 0; }
-      if (k.indexOf('stab') === 0) return tail ? (tail.semi - semi * 0.15) * (tail.te - tail.le) * 0.65 * 2 : 0;
-      const r = k.indexOf('ail') === 0 ? [0.6, 0.93] : k.indexOf('flp') === 0 ? [0.2, 0.56] : [0.2, 0.92];
-      const c = (chordAt(semi * r[0]) + chordAt(semi * r[1])) / 2;
-      return semi * (r[1] - r[0]) * c * 0.24 * 2;
-    };
+    // skins): a few slivers, or a chunk far bigger than the block, mean the shape was not understood
+    const regByKey = {}; regs.forEach(R => { regByKey[R.key] = R; });
     const okKey = {};
-    Object.keys(area).forEach(k => { const e = expect(k), r = e > 0 ? area[k] / e : 0; okKey[k] = r > 0.35 && r < 2.2 && (!cfg.surf || cfg.surf.indexOf(k.replace(/[RL0-9]$/, '').replace(/\d$/, '')) >= 0); });
+    Object.keys(area).forEach(k => { const R = regByKey[k], r = area[k] / Math.max(1e-6, R.area), t = R.t; okKey[k] = r > 0.45 && r < 2.4 && !(cfg.nosurf && cfg.nosurf.indexOf(t) >= 0); });
     // left and right surfaces go together or not at all
     Object.keys(okKey).forEach(k => { if (/[RL]$/.test(k)) { const o = k.slice(0, -1) + (k.endsWith('R') ? 'L' : 'R'); if (!okKey[o]) okKey[k] = false; } });
+    let score = 0; Object.keys(okKey).forEach(k => { if (okKey[k]) score += 1 + 0.5 * (1 - Math.min(1, Math.abs(Math.log(area[k] / regByKey[k].area)))); });
+    return { per, area, okKey, regByKey, valid, score };
+    };
+    // try the station estimates together and keep the one that finds the most surfaces, cleanly
+    let best = null;
+    [[stW, tstW], [stP, tstW], [stW, tstP], [stP, tstP]].forEach(([a, b], i) => { if (i >= 2 && !tail) return; const r = evaluate(a, b); r.which = i; if (!best || r.score > best.score + 1e-6) best = r; });
+    const { per, area, okKey, regByKey, valid } = best;
     const groups = {};
-    per.forEach(({ D, moved, keep }) => {
+    per.forEach(({ D, moved, keep, extra, base }) => {
       const keys = Object.keys(moved).filter(k => okKey[k]);
       if (!keys.length) return;
+      const gm = withExtra(D.o.geometry, extra, base);
       const kept = keep.slice(); Object.keys(moved).forEach(k => { if (!okKey[k]) kept.push(...moved[k]); });
-      const gm = D.o.geometry, kg = gm.clone(); kg.setIndex(kept); D.o.geometry = kg;
+      const kg = gm.clone(); kg.setIndex(kept); D.o.geometry = kg;
       keys.forEach(k => { (groups[k] || (groups[k] = [])).push({ o: D.o, M: D.M, geo: compactGeometry(gm, moved[k]) }); });
+      if (W.surfDebug) keys.forEach(k => { const b = new T.Box3(), P = gm.attributes.position, q = new T.Vector3(); moved[k].forEach(i => b.expandByPoint(q.fromBufferAttribute(P, i).applyMatrix4(D.M))); (meta.surfDbg || (meta.surfDbg = [])).push(k + ' ' + D.o.name + ' tris ' + moved[k].length / 3 + ' box ' + [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(v => v.toFixed(2)).join(',') + ' reg ' + [regByKey[k].bb.min.x, regByKey[k].bb.min.y, regByKey[k].bb.min.z, regByKey[k].bb.max.x, regByKey[k].bb.max.y, regByKey[k].bb.max.z].map(v => v.toFixed(2)).join(',')); });
     });
-    meta.surfArea = Object.keys(area).map(k => k + ':' + (area[k] / Math.max(1e-6, expect(k))).toFixed(2) + (okKey[k] ? '' : 'x')).join(' ');
-    // hinge lines
+    meta.surfMs = Math.round(performance.now() - tStart);
+    meta.surfSt = 'set' + best.which + ' ' + valid.map(s => [s.x, s.y, s.le, s.te].map(v => v.toFixed(2)).join(',')).join(' / ') + ' semi ' + semi.toFixed(2) + (tail ? ' tail ' + [tail.semi, tail.le, tail.te].map(v => v.toFixed(2)).join(',') : '');
+    meta.surfArea = Object.keys(area).map(k => k + ':' + (area[k] / Math.max(1e-6, regByKey[k].area)).toFixed(2) + (okKey[k] ? '' : 'x')).join(' ');
     const out = [];
-    const hinge = k => {
-      const side = /R$/.test(k) ? 1 : -1;
-      if (k.indexOf('rud') === 0) {
-        const f = fins[+k.slice(3)]; if (!f) return null;
-        const a = new T.Vector3(f.xlo, f.ylo, f.telo - (f.telo - f.lelo) * 0.3), b = new T.Vector3(f.xhi, f.yhi, f.tehi - (f.tehi - f.lehi) * 0.3);
-        return { t: 'rud', side: 0, a, ax: b.sub(a).normalize() };
-      }
-      if (k.indexOf('stab') === 0) {
-        const piv = tail.le + (tail.te - tail.le) * 0.45;
-        return { t: 'stab', side, a: new T.Vector3(side * semi * 0.15, tail.y, piv), ax: new T.Vector3(1, 0, 0) };
-      }
-      const r = k.indexOf('ail') === 0 ? [0.62, 0.9] : k.indexOf('flp') === 0 ? [0.24, 0.54] : [0.24, 0.9];
-      const s0 = stAt(semi * r[0]), s1 = stAt(semi * r[1]); if (!s0 || !s1) return null;
-      const h = s => new T.Vector3(s.x, s.y, s.te - (s.te - s.le) * 0.24);
-      const a = h(s0), b = h(s1); if (side < 0) { a.x = -a.x; b.x = -b.x; }
-      // axis pointing to the right (+x) on both sides, so a positive angle is trailing edge down
-      const ax = (side > 0 ? b.clone().sub(a) : a.clone().sub(b)).normalize();
-      return { t: k.slice(0, 3) === 'ail' ? 'ail' : k.slice(0, 3) === 'flp' ? 'flp' : 'evn', side, a: side > 0 ? a : b, ax };
-    };
     Object.keys(groups).forEach(k => {
-      const hg = hinge(k); if (!hg) { groups[k].forEach(g => { /* put back */ const o = g.o; const old = o.geometry; void old; }); return; }
-      const piv = new T.Group(); piv.name = 'surf_' + k; piv.position.copy(hg.a);
-      piv.userData.surf = { t: hg.t, side: hg.side, ax: hg.ax.toArray() };
+      const R = regByKey[k];
+      const piv = new T.Group(); piv.name = 'surf_' + k; piv.position.copy(R.piv);
+      piv.userData.surf = { t: R.t, side: R.side, ax: R.ax.toArray() };
       groups[k].forEach(g => {
         const m = new T.Mesh(g.geo, g.o.material); m.castShadow = g.o.castShadow; m.receiveShadow = true;
-        new T.Matrix4().makeTranslation(-hg.a.x, -hg.a.y, -hg.a.z).multiply(g.M).decompose(m.position, m.quaternion, m.scale);
+        new T.Matrix4().makeTranslation(-R.piv.x, -R.piv.y, -R.piv.z).multiply(g.M).decompose(m.position, m.quaternion, m.scale);
         piv.add(m);
       });
       root.add(piv); out.push(piv);
     });
     return out;
+  }
+  // a copy of a geometry with new vertices added: each a weighted blend of a source triangle's corners
+  function withExtra(gm, extra, base) {
+    if (!extra.length) return gm;
+    const ng = new T.BufferGeometry(), n = base + extra.length, get = ['getX', 'getY', 'getZ', 'getW'];
+    for (const name of Object.keys(gm.attributes)) {
+      const a = gm.attributes[name], sz = a.itemSize, arr = new Float32Array(n * sz);
+      for (let k = 0; k < base; k++) for (let c = 0; c < sz; c++) arr[k * sz + c] = a[get[c]](k);
+      const blend = /^(position|normal|uv\d?|color|tangent)$/.test(name);
+      extra.forEach((e, j) => {
+        const o = (base + j) * sz;
+        if (blend) { for (let c = 0; c < sz; c++) { let s = 0; for (let q = 0; q < 3; q++) s += e.w[q] * a[get[c]](e.tri[q]); arr[o + c] = s; } }
+        else { const q = e.w.indexOf(Math.max(...e.w)); for (let c = 0; c < sz; c++) arr[o + c] = a[get[c]](e.tri[q]); }
+        if (name === 'normal') { const l = Math.hypot(arr[o], arr[o + 1], arr[o + 2]) || 1; arr[o] /= l; arr[o + 1] /= l; arr[o + 2] /= l; }
+        if (name === 'tangent' && sz === 4) arr[o + 3] = a.getW(e.tri[0]);
+      });
+      ng.setAttribute(name, new T.BufferAttribute(arr, sz));
+    }
+    return ng;
   }
 
   // the model files that carry these aircraft
@@ -894,18 +1120,32 @@
     const map = o => dstList[srcList.indexOf(o)];
     const gear = meta.gear.map(map).filter(Boolean), up = meta.gearUp.map(map).filter(Boolean);
     up.forEach(o => { o.visible = false; });
-    let gv = true;
-    // the gear disappears a few seconds after it is selected up (retraction time) and reappears quickly
-    let want = true, since = 0;
-    const apply = v => { gv = v; gear.forEach(o => { o.visible = v; }); up.forEach(o => { o.visible = !v; }); };
+    // hydraulic retraction: the gear is grouped into legs (nose, left, right); each leg swings about
+    // the top of its strut, the nose gear and fuselage-mounted mains forward, wing-mounted mains
+    // inward, over about five seconds with a slow start and a cushioned stop, then the wells close
+    const rlegs = buildLegs(grp, gear, t.cfg || {});
+    let gv = true, k = 1, want = true, last = performance.now();
+    const pose = () => {
+      rlegs.forEach(L => {
+        const e = Math.min(1, Math.max(0, (1 - k) * L.rate - L.delay)), a = (e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2) * L.angle;
+        if (L.slide) { const f = a / L.angle; L.parts.forEach(q => { q.o.position.copy(q.p0).addScaledVector(q.lift, f); }); return; }
+        L.parts.forEach(q => { const R = new T.Quaternion().setFromAxisAngle(q.axis, a); q.o.position.copy(q.p0).sub(q.piv).applyQuaternion(R).add(q.piv); q.o.quaternion.copy(R).multiply(q.q0); });
+      });
+      const allUp = k <= 0.001;
+      if (allUp !== !gv) { gv = !allUp; gear.forEach(o => { o.visible = gv; }); up.forEach(o => { o.visible = !gv; }); }
+    };
     grp.userData.gear = {
       get visible() { return gv; },
+      get k() { return k; },
       set visible(v) {
-        const now = performance.now();
-        if (v !== want) { want = v; since = now; }
-        if (gv !== want && (now - since > (want ? 600 : 3200) || grp.userData.gearInstant)) apply(want);
+        const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+        want = v;
+        if (grp.userData.gearInstant || !rlegs.length) { const t = v ? 1 : 0; if (t !== k) { k = t; pose(); } return; }
+        const tgt = v ? 1 : 0; if (k === tgt) return;
+        k = v ? Math.min(1, k + dt / 6.0) : Math.max(0, k - dt / 5.2);
+        pose();
       },
-      snap(v) { want = v; apply(v); }
+      snap(v) { want = v; k = v ? 1 : 0; last = performance.now(); pose(); }
     };
     // propellers spin about the nose axis
     const props = [];

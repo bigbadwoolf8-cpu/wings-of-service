@@ -47,6 +47,7 @@
       else if (s.t === 'flp') a = flaps * 0.52;
       else if (s.t === 'evn') a = Math.max(-1, Math.min(1, -c.pitch * 0.65 - s.side * c.roll * 0.55)) * 0.35;
       else if (s.t === 'stab') a = -c.pitch * 0.26 - s.side * c.roll * 0.06;
+      else if (s.t === 'elv') a = -c.pitch * 0.42;
       else if (s.t === 'rud') a = c.yaw * 0.38;
       s.cur = (s.cur || 0) + (a - (s.cur || 0)) * k;
       s.obj.quaternion.setFromAxisAngle(s.ax, s.cur);

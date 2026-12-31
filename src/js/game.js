@@ -436,6 +436,7 @@
       if (W.CarrierOps && this.world.carrier) W.CarrierOps.update(this, gdt);
       { const F = this.world.front; if (F && !F.told && F.t > -45) { F.told = true; const msg = { rain: 'Weather: rain moving in from the west', storm: 'Weather: thunderstorms building, expect turbulence', fog: 'Weather: fog forming in the valleys, the field may go below minimums', cloudy: 'Weather: cloud thickening', clear: 'Weather: clearing from the west', hazy: 'Weather: haze thickening' }[F.to]; if (msg) { this.hud.message(msg, W.HUDCOL.CYAN, 5); if (this.cmdr && this.cmdr.say) this.cmdr.say('wx', msg.replace('Weather: ', 'Weather update: '), 3, 1); } } }
       if (this.atc && !this.ended) this.atc.update(gdt);
+      if (W.Eject) W.Eject.update(this, gdt);
       if (this.plane.crashed && !this.ended) {
         this.world.explosion(this.plane.pos.clone(), 2); W.audio.boom(); this.app.input.rumble(1, 900);
         if (W.DamageFX) W.DamageFX.wreck(this.world, this.plane.pos, 1);
@@ -477,7 +478,7 @@
       this.camera.updateMatrixWorld();
       const S = this.settings, q = S.quality, O = this.post.opts, P = this.plane;
       O.clouds = !S.laptop && (S.volClouds === 'on' || (S.volClouds !== 'off' && q === 'high')); O.cloudSteps = q === 'high' ? 56 : 40;
-      O.bloom = q !== 'low' && S.bloom !== false; O.motionBlur = q !== 'low' && S.motionBlur !== false && !this.photo; O.fog = S.fog !== false;
+      O.bloom = q !== 'low' && S.bloom !== false; O.motionBlur = q !== 'low' && S.motionBlur !== false && !this.photo && !this.eject; O.fog = S.fog !== false;
       const dg = this.app.degrade || 0; this.degrade = dg;
       if (dg >= 1) O.clouds = false; if (dg >= 3) O.motionBlur = false; if (dg >= 5) O.bloom = false;
       let motion = 0;
