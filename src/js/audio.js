@@ -151,6 +151,8 @@
       const male = en.filter(x => /david|mark|guy|george|ryan|james|male|daniel|alex|fred/i.test(x.name));
       const female = en.filter(x => /zira|hazel|susan|female|samantha|aria|jenny|libby/i.test(x.name));
       if (kind === 'wing') return female[0] || male[1] || en[1] || en[0];
+      if (kind === 'room-f') return female[0] || en[1] || en[0];
+      if (kind === 'room-p') return male[2] || male[1] || en[3] || en[0];
       if (kind === 'betty') return female[1] || female[0] || en[0];
       if (kind === 'chat') return male[2] || male[1] || en[3] || en[0];
       if (kind === 'tower' || kind === 'awacs') return male[1] || en[2] || en[0];
@@ -170,12 +172,14 @@
       if (this.speaking || !this.queue.length) return;
       const q = this.queue.shift();
       this.speaking = true; this.curPrio = q.prio; this.curText = q.text;
-      this.squelch(true);
+      // face to face (the debrief room) has no radio squelch
+      const radio = !/^room/.test(q.kind);
+      if (radio) this.squelch(true);
       try {
         const u = new SpeechSynthesisUtterance(q.text.replace(/[^\w\s.,'!?-]/g, ' '));
         const v = this.pickVoice(q.kind); if (v) u.voice = v;
         u.rate = q.kind === 'cmdr' ? 1.18 : q.kind === 'betty' ? 1.05 : 1.1; u.pitch = q.kind === 'cmdr' ? 0.75 : q.kind === 'wing' ? 1.05 : q.kind === 'betty' ? 1.25 : 0.9; u.volume = q.kind === 'chat' ? 0.55 : 1;
-        const done = () => { this.squelch(false); this.speaking = false; this.curText = null; setTimeout(() => this.pump(), 150); };
+        const done = () => { if (radio) this.squelch(false); this.speaking = false; this.curText = null; setTimeout(() => this.pump(), 150); };
         u.onend = done; u.onerror = done;
         setTimeout(() => speechSynthesis.speak(u), 90);
         // safety: if the engine never reports the end

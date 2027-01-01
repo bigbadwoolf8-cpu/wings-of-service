@@ -50,7 +50,7 @@
       const practice = entry.passed;
       this.ui.hide();
       this.flight.start({
-        ac, insignia: n.insignia, mission: def, nation: n, branch: b, training: true,
+        ac, insignia: n.insignia, mission: def, nation: n, branch: b, training: true, pilot: s,
         onEnd: async r => {
           let msg = '', wo = null;
           if (practice) {
@@ -76,7 +76,7 @@
       const ac = W.AC[s.assignment.acId];
       this.ui.hide();
       this.flight.start({
-        ac, insignia: n.insignia, mission: m, nation: n, branch: b,
+        ac, insignia: n.insignia, mission: m, nation: n, branch: b, pilot: s,
         onEnd: async r => {
           const out = C().squadronResult(s, r, entry.kind);
           await W.Saves.save(s);

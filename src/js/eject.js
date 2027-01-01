@@ -86,6 +86,8 @@
       fl.scale.set(2.2, 2.2, 1); s.add(fl); fl.position.set(0, -0.5, 0.2);
       P.ejected = true; P.ejectT = 0;
       e.agl0 = P.pos.y - Math.max(0, f.world.groundHeight(P.pos.x, P.pos.z));
+      // the state of the aircraft when the seat fired, for the debrief
+      e.info = { agl: e.agl0, kt: P.vel.length() * 1.944, vs: P.vel.y, health: P.health, engineOut: !!P.engineOut, fuel: P.fuel, onGround: !!P.onGround, at: P.pos.clone() };
       f.hud.message('EJECT, EJECT, EJECT', W.HUDCOL.RED, 3);
       if (f.ctx && f.ctx.say) f.ctx.say((P.callsign || 'Pilot') + ' is ejecting! Chute spotted, marking the position.', true, 'awacs');
       W.audio.boom && W.audio.boom(); f.app.input.rumble && f.app.input.rumble(1, 500);
@@ -100,6 +102,7 @@
         if (pd && pd.buttons[8] && pd.buttons[9] && pd.buttons[8].pressed && pd.buttons[9].pressed && f.running && !f.ended && !f.eject) { this.padT = (this.padT || 0) + dt; if (this.padT > 1) { this.padT = 0; this.go(f); } } else this.padT = 0;
       } catch (x) { /* no pads */ }
       const e = f.eject; if (!e) return;
+      if (f.cut) { if (W.Rescue) W.Rescue.update(f, dt); }
       const sc = f.world.scene, w = f.world;
       e.t += dt;
       // canopy pieces tumble away
@@ -161,6 +164,7 @@
       }
     },
     camera(f, dt) {
+      if (f.cut && W.Rescue) return W.Rescue.camera(f, dt);
       const e = f.eject; if (!e || !e.cam) return false;
       const cam = f.camera;
       const tgt = e.pos.clone().add(new T.Vector3(0, e.phase === 'chute' ? 3 : 0.5, 0));
@@ -213,7 +217,13 @@
       };
       const se = C.prototype.showEnd;
       C.prototype.showEnd = function () {
-        if (this.eject && !this.eject.done && this.eject.t < 45 && this.running) { setTimeout(() => { if (this.running) this.showEnd(); }, 500); return; }
+        const e = this.eject;
+        if (e && !e.done && e.t < 45 && this.running) { setTimeout(() => { if (this.running) this.showEnd(); }, 500); return; }
+        // a pilot who survived is picked up and debriefed before the results
+        if (e && !e.fatal && !e.cutDone && this.running && W.Rescue && !this.replay) {
+          if (!e.cutStarted) { e.cutStarted = true; const a = arguments; W.Rescue.play(this, () => { e.cutDone = true; if (this.running) this.showEnd.apply(this, a); }); }
+          return;
+        }
         // the result was written when the sortie ended, which can be before the pilot reached the ground
         if (this.eject && this.result) { this.result.ejected = true; this.result.crashed = true; this.result.pilotFatal = !!this.eject.fatal; this.result.pilotHurt = !!this.eject.hurt; }
         return se.apply(this, arguments);
@@ -225,7 +235,7 @@
         return r;
       };
       const sp = C.prototype.stop;
-      C.prototype.stop = function (r) { if (this.eject) W.Eject.clear(this); if (this.plane) this.plane.ejected = false; return sp.call(this, r); };
+      C.prototype.stop = function (r) { if (this.cut && W.Rescue) W.Rescue.finish(this, true); if (this.eject) W.Eject.clear(this); if (this.plane) this.plane.ejected = false; return sp.call(this, r); };
     };
     tryHook();
   }
